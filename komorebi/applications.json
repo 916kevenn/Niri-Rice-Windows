@@ -1,0 +1,47 @@
+{
+  "Noctalia Control Center": {
+    "floating": [
+      {
+        "kind": "Exe",
+        "id": "NoctaliaPanel.exe",
+        "matching_strategy": "Equals"
+      }
+    ]
+  },
+  "YASB": {
+    "ignore": [
+      {
+        "kind": "Exe",
+        "id": "yasb.exe",
+        "matching_strategy": "Equals"
+      }
+    ]
+  },
+  "Windows Settings": {
+    "floating": [
+      {
+        "kind": "Exe",
+        "id": "SystemSettings.exe",
+        "matching_strategy": "Equals"
+      }
+    ]
+  },
+  "Task Manager": {
+    "floating": [
+      {
+        "kind": "Exe",
+        "id": "Taskmgr.exe",
+        "matching_strategy": "Equals"
+      }
+    ]
+  },
+  "Calculator": {
+    "floating": [
+      {
+        "kind": "Exe",
+        "id": "CalculatorApp.exe",
+        "matching_strategy": "Equals"
+      }
+    ]
+  }
+}

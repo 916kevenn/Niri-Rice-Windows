@@ -1,0 +1,84 @@
+.shell cmd
+
+# Niri-inspired keybindings for Komorebi + Noctalia Control Center (Win modifier, low-latency cmd shell)
+# Reload whkd configuration
+win + o                 : taskkill /f /im whkd.exe & start "" /b whkd
+win + shift + o         : komorebic reload-configuration
+
+# Launch frosted terminal & Noctalia Control Center (solo Win tap opens Noctalia Search automatically)
+win + return            : start "" wt -p "Noctalia Frosted"
+win + n                 : "%USERPROFILE%\.config\noctalia\NoctaliaPanel.exe"
+
+# Close & minimize windows
+win + q                 : komorebic close
+win + m                 : komorebic minimize
+
+# Focus windows (Niri-style directional navigation; note: Win+L is reserved by Windows Lock Screen, use Win+Right)
+win + h                 : komorebic focus left
+win + j                 : komorebic focus down
+win + k                 : komorebic focus up
+win + left              : komorebic focus left
+win + right             : komorebic focus right
+win + up                : komorebic focus up
+win + down              : komorebic focus down
+
+# Move windows in strip / columns
+win + shift + h         : komorebic move left
+win + shift + j         : komorebic move down
+win + shift + k         : komorebic move up
+win + shift + l         : komorebic move right
+win + shift + left      : komorebic move left
+win + shift + right     : komorebic move right
+win + shift + up        : komorebic move up
+win + shift + down      : komorebic move down
+
+# NoctaliaShot Screenshot & Annotation Studio (replaces Win+Shift+S)
+win + shift + s         : "%USERPROFILE%\.config\noctalia\NoctaliaShot.exe"
+
+# Stack windows (closest to Niri column stacking)
+win + shift + g         : komorebic stack left
+win + shift + u         : komorebic unstack
+win + tab               : komorebic cycle-stack next
+win + shift + tab       : komorebic cycle-stack previous
+
+# Resize columns
+win + oem_plus          : komorebic resize-axis horizontal increase
+win + oem_minus         : komorebic resize-axis horizontal decrease
+win + shift + oem_plus  : komorebic resize-axis vertical increase
+win + shift + oem_minus : komorebic resize-axis vertical decrease
+
+# Window state toggles & instant tiling pause/retile (handy for games or non-tilable apps)
+win + t                 : komorebic toggle-float
+win + f                 : komorebic toggle-monocle
+win + shift + f         : komorebic toggle-maximize
+win + r                 : komorebic retile
+win + p                 : komorebic toggle-pause
+
+# Switch layouts (Columns = Niri-like horizontal strip)
+win + shift + 1         : komorebic change-layout columns
+win + shift + 2         : komorebic change-layout bsp
+win + shift + 3         : komorebic change-layout ultrawide-vertical-stack
+
+# Workspaces 1-4 (Niri vertical slide animation via NiriWorkspaceAnimator)
+
+# Step up/down vertical workspace strip, Niri Overview Mode & Wallpaper Selector
+win + prior             : "%USERPROFILE%\.config\noctalia\NiriWorkspaceAnimator.exe" prev
+win + next              : "%USERPROFILE%\.config\noctalia\NiriWorkspaceAnimator.exe" next
+win + w                 : "%USERPROFILE%\.config\noctalia\NiriWorkspaceAnimator.exe" overview
+win + shift + w         : "%USERPROFILE%\.config\noctalia\WallpaperSelector.exe"
+win + ctrl + w          : powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%USERPROFILE%\.config\noctalia\random-konachan-wall.ps1"
+
+# Move focused window to workspace 1-4
+
+win + 1                 : "%USERPROFILE%\.config\noctalia\NiriWorkspaceAnimator.exe" switch 0
+win + 2                 : "%USERPROFILE%\.config\noctalia\NiriWorkspaceAnimator.exe" switch 1
+win + 3                 : "%USERPROFILE%\.config\noctalia\NiriWorkspaceAnimator.exe" switch 2
+win + 4                 : "%USERPROFILE%\.config\noctalia\NiriWorkspaceAnimator.exe" switch 3
+win + 5                 : "%USERPROFILE%\.config\noctalia\NiriWorkspaceAnimator.exe" switch 4
+win + 6                 : "%USERPROFILE%\.config\noctalia\NiriWorkspaceAnimator.exe" switch 5
+win + ctrl + 1          : komorebic move-to-workspace 0
+win + ctrl + 2          : komorebic move-to-workspace 1
+win + ctrl + 3          : komorebic move-to-workspace 2
+win + ctrl + 4          : komorebic move-to-workspace 3
+win + ctrl + 5          : komorebic move-to-workspace 4
+win + ctrl + 6          : komorebic move-to-workspace 5

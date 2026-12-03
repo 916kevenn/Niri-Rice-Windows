@@ -1,0 +1,23 @@
+# Compiled native executables (rebuilt automatically by apply-rice.cmd)
+*.exe
+*.pdb
+
+# Personal backups created by apply-rice.cmd
+backups/
+
+# Dynamic / personal wallpapers & videos (can be large)
+wallpaper-selector/*.jpg
+wallpaper-selector/*.jpeg
+wallpaper-selector/*.png
+wallpaper-selector/*.webp
+wallpaper-selector/*.bmp
+startpage/wallpaper.jpg
+startpage/wallpaper-video.*
+
+# Generated skins & temporary files
+*.wsz
+*.wmz
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

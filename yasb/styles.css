@@ -1,0 +1,366 @@
+/* Niri + Noctalia Floating Pill Bar for YASB Reborn v2 (Dynamic Theme Ready) */
+:root {
+    --bg-base: rgba(24, 22, 34, 0.88);
+    --bg-pill: rgba(41, 38, 56, 0.84);
+    --bg-hover: rgba(56, 51, 77, 0.92);
+    --border-subtle: rgba(236, 232, 244, 0.12);
+    --border-accent: rgba(243, 195, 190, 0.22);
+    --accent-peach: #f3c3be;
+    --accent-cyan: #9ad4d6;
+    --accent-lavender: #c4a7e7;
+    --text-primary: #ece8f4;
+    --text-muted: #9d96b0;
+    --text-dark: #181622;
+}
+
+* {
+    font-size: 12px;
+    color: var(--text-primary);
+    font-weight: 600;
+    font-family: "JetBrainsMono NFP", "JetBrainsMono NF", "JetBrainsMono Nerd Font", "Cascadia Mono", "Segoe UI", sans-serif;
+    margin: 0;
+    padding: 0;
+}
+
+.yasb-bar {
+    padding: 0;
+    margin: 0;
+    background-color: transparent;
+    border: none;
+}
+
+.widget {
+    background-color: var(--bg-base);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    padding: 0 8px;
+    margin: 2px 4px;
+}
+
+.widget .label {
+    padding: 0 4px;
+    color: var(--text-primary);
+}
+
+/* Left & Right Floating Icon Pills */
+.search-widget,
+.overview-widget,
+.noctalia-btn-widget,
+.systray,
+.power-menu-widget {
+    padding: 0 4px;
+}
+
+/* System Tray Floating Pill & Popup */
+.systray .unpinned-visibility-btn {
+    color: var(--accent-peach);
+    background-color: transparent;
+    border: none;
+    border-radius: 10px;
+    padding: 4px 8px;
+    font-size: 12px;
+}
+
+.systray .unpinned-visibility-btn:hover {
+    color: var(--text-primary);
+    background-color: var(--bg-hover);
+}
+
+.systray .button {
+    border-radius: 8px;
+    padding: 3px;
+    margin: 0 2px;
+}
+
+.systray .button:hover {
+    background-color: var(--bg-hover);
+}
+
+.systray .unpinned-container {
+    background-color: transparent;
+    border: none;
+    padding: 0 2px;
+}
+
+.search-widget .label,
+.overview-widget .label,
+.noctalia-btn-widget .label {
+    color: var(--text-muted);
+    font-size: 13.5px;
+    padding: 4px 8px;
+    border-radius: 11px;
+}
+
+.search-widget .label:hover,
+.overview-widget .label:hover,
+.noctalia-btn-widget .label:hover {
+    color: var(--accent-peach);
+    background-color: var(--bg-hover);
+}
+
+/* Komorebi Workspaces — Floating Pill with Noctalia dynamic badges */
+.komorebi-workspaces {
+    background-color: var(--bg-base);
+    border-radius: 14px;
+    padding: 2px 7px;
+    margin: 2px 4px;
+    border: 1px solid var(--border-subtle);
+}
+
+.komorebi-workspaces .ws-btn {
+    font-size: 11px;
+    font-weight: 700;
+    background-color: var(--bg-pill);
+    color: var(--text-muted);
+    border: none;
+    border-radius: 9px;
+    min-width: 18px;
+    max-height: 18px;
+    margin: 0 3px;
+    padding: 0 5px;
+}
+
+.komorebi-workspaces .ws-btn.populated {
+    background-color: var(--accent-cyan);
+    color: var(--text-dark);
+}
+
+.komorebi-workspaces .ws-btn.active {
+    background-color: var(--accent-peach);
+    color: var(--text-dark);
+    min-width: 34px;
+    border-radius: 9px;
+}
+
+.komorebi-workspaces .ws-btn:hover {
+    background-color: var(--accent-lavender);
+    color: var(--text-dark);
+}
+
+.komorebi-workspaces .offline-status {
+    color: var(--text-muted);
+    font-size: 11px;
+    padding: 0 6px;
+}
+
+/* Center Clock Floating Pill */
+.clock-widget {
+    padding: 0 10px;
+}
+
+.clock-widget .label {
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 0 4px;
+}
+
+/* Center Media Floating Pill */
+.media-widget {
+    background-color: var(--bg-base);
+    border-radius: 14px;
+    margin: 2px 4px;
+    padding: 0 12px;
+    border: 1px solid var(--border-accent);
+}
+
+.media-widget .label {
+    color: var(--text-primary);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 0 8px 0 2px;
+    border-radius: 12px;
+}
+
+.media-widget .btn {
+    color: var(--text-muted);
+    padding: 2px 6px;
+    margin: 0 1px;
+    font-size: 11px;
+    border-radius: 9px;
+}
+
+.media-widget .btn:hover {
+    color: var(--accent-peach);
+    background-color: var(--bg-hover);
+}
+
+/* Media Menu Popup (Cover Art, Controls, Source App & Progress) */
+.media-menu {
+    min-width: 390px;
+    max-width: 390px;
+    background-color: var(--bg-base);
+    border: 1px solid var(--border-accent);
+    border-radius: 18px;
+    padding: 14px;
+}
+
+.media-menu .title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 2px;
+}
+
+.media-menu .artist {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+
+.media-menu .thumbnail {
+    border: 2px solid var(--border-accent);
+    border-radius: 12px;
+}
+
+.media-menu .source {
+    font-size: 10.5px;
+    font-weight: 700;
+    border-radius: 8px;
+    background-color: var(--bg-pill);
+    color: var(--accent-cyan);
+    padding: 3px 8px;
+    margin-top: 4px;
+}
+
+.media-menu .source.spotify {
+    background-color: rgba(29, 185, 84, 0.22);
+    color: #5ee38d;
+}
+
+.media-menu .source.firefox,
+.media-menu .source.chrome,
+.media-menu .source.brave,
+.media-menu .source.edge {
+    background-color: var(--bg-pill);
+    color: var(--accent-peach);
+}
+
+.media-menu .btn {
+    font-size: 14px;
+    color: var(--text-primary);
+    background-color: var(--bg-pill);
+    border-radius: 12px;
+    min-width: 34px;
+    min-height: 34px;
+    margin: 6px 4px 2px 4px;
+    padding: 4px;
+}
+
+.media-menu .btn:hover {
+    background-color: var(--accent-peach);
+    color: var(--text-dark);
+}
+
+.media-menu .btn.play {
+    background-color: var(--accent-peach);
+    color: var(--text-dark);
+    font-size: 15px;
+}
+
+.media-menu .btn.play:hover {
+    background-color: var(--accent-lavender);
+    color: var(--text-dark);
+}
+
+.media-menu .btn.disabled,
+.media-menu .btn.disabled:hover {
+    color: rgba(157, 150, 176, 0.35);
+    background-color: rgba(41, 38, 56, 0.35);
+}
+
+.media-menu .playback-time {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 8px;
+    min-width: 90px;
+}
+
+.media-menu .progress-slider {
+    height: 12px;
+    margin: 6px 4px 2px 4px;
+}
+
+.media-menu QSlider::groove:horizontal {
+    height: 4px;
+    background: var(--bg-pill);
+    border-radius: 2px;
+}
+
+.media-menu QSlider::sub-page:horizontal {
+    background: var(--accent-peach);
+    border-radius: 2px;
+}
+
+.media-menu QSlider::handle:horizontal {
+    background: var(--text-primary);
+    border: 2px solid var(--accent-peach);
+    width: 10px;
+    height: 10px;
+    margin: -5px 0;
+    border-radius: 7px;
+}
+
+/* Right System Indicators */
+.notification-widget .label,
+.volume-widget .label,
+.battery-widget .label {
+    color: var(--text-primary);
+    font-size: 12px;
+    padding: 4px 7px;
+    border-radius: 10px;
+}
+
+.notification-widget .label:hover,
+.volume-widget .label:hover,
+.battery-widget .label:hover {
+    background-color: var(--bg-hover);
+}
+
+.volume-widget span,
+.battery-widget span,
+.notification-widget span {
+    color: var(--accent-peach);
+    margin-right: 4px;
+}
+
+.power-menu-widget .label {
+    color: var(--accent-peach);
+    font-size: 14px;
+    padding: 4px 8px;
+    border-radius: 10px;
+}
+
+.power-menu-widget .label:hover {
+    background-color: var(--bg-hover);
+}
+
+/* Power Menu Popup */
+.power-menu-popup {
+    background-color: var(--bg-base);
+    border-radius: 18px;
+    border: 1px solid var(--border-subtle);
+}
+
+.power-menu-popup .button {
+    background-color: var(--bg-pill);
+    border-radius: 14px;
+    margin: 8px;
+    width: 120px;
+    height: 110px;
+}
+
+.power-menu-popup .button:hover {
+    background-color: var(--accent-peach);
+}
+
+.power-menu-popup .button .label {
+    color: var(--text-primary);
+    font-size: 12px;
+}
+
+.power-menu-popup .button:hover .label,
+.power-menu-popup .button:hover .icon {
+    color: var(--text-dark);
+}

@@ -1,0 +1,46 @@
+{
+  "scheme": {
+    "name": "Noctalia",
+    "background": "#181622",
+    "foreground": "#ECE8F4",
+    "cursorColor": "#F3C3BE",
+    "selectionBackground": "#3A354D",
+    "black": "#221F2E",
+    "red": "#F38BA8",
+    "green": "#A6E3A1",
+    "yellow": "#F9E2AF",
+    "blue": "#89B4FA",
+    "purple": "#C4A7E7",
+    "cyan": "#9AD4D6",
+    "white": "#ECE8F4",
+    "brightBlack": "#585270",
+    "brightRed": "#F3C3BE",
+    "brightGreen": "#B8E8B4",
+    "brightYellow": "#FBE9C2",
+    "brightBlue": "#A8C6FA",
+    "brightPurple": "#D4BDF0",
+    "brightCyan": "#B3E3E5",
+    "brightWhite": "#FFFFFF"
+  },
+  "profile": {
+    "name": "Noctalia Frosted",
+    "guid": "{9b54d8a1-7e3c-4f2b-a6c1-4e8d2026a001}",
+    "commandline": "powershell.exe -NoLogo",
+    "colorScheme": "Noctalia",
+    "useAcrylic": true,
+    "opacity": 58,
+    "padding": "20, 20, 20, 20",
+    "scrollbarState": "hidden",
+    "cursorShape": "bar",
+    "font": {
+      "face": "JetBrainsMono Nerd Font",
+      "size": 11
+    }
+  },
+  "globals": {
+    "alwaysShowTabs": false,
+    "showTabsInTitlebar": true,
+    "useAcrylicInTabRow": true,
+    "launchMode": "focus"
+  }
+}
