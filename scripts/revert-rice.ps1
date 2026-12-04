@@ -16,6 +16,8 @@ Write-Host "=== Reverting Niri + Noctalia Windows Rice ===" -ForegroundColor Yel
 Write-Host "Restoring from: $BackupDir" -ForegroundColor DarkGray
 
 # Stop Noctalia Panel, Niri Workspace Animator & Komorebi/WHKD cleanly
+$startupLnk = Join-Path ([Environment]::GetFolderPath("Startup")) "NoctaliaRice.lnk"
+if (Test-Path $startupLnk) { Remove-Item $startupLnk -Force -ErrorAction SilentlyContinue }
 Get-Process -Name "NoctaliaPanel" -ErrorAction SilentlyContinue | Stop-Process -Force
 Get-Process -Name "NiriWorkspaceAnimator" -ErrorAction SilentlyContinue | Stop-Process -Force
 Get-Process -Name "WallpaperSelector" -ErrorAction SilentlyContinue | Stop-Process -Force

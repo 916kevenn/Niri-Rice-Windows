@@ -1,11 +1,11 @@
 ﻿window.NOCTALIA_THEME = {
-  accentPrimary: "#b0ccde",
-  accentSecondary: "#c5ccdd",
-  bgBase: "#181d20",
-  bgSurface: "#232a2f",
-  textPrimary: "#ebeeef",
-  textMuted: "#9eabb3",
-  textDark: "#161a1d",
-  wallpaperUrl: "wallpaper.jpg?t=639319378707399295",
-  wallpaperVideo: "wallpaper-video.mp4?t=639319378700051496"
+  accentPrimary: "#ccaae3",
+  accentSecondary: "#ea99af",
+  bgBase: "#1d1721",
+  bgSurface: "#2a2230",
+  textPrimary: "#edebef",
+  textMuted: "#aa9eb3",
+  textDark: "#1a151e",
+  wallpaperUrl: "wallpaper.jpg?t=639319400189926656",
+  wallpaperVideo: ""
 };

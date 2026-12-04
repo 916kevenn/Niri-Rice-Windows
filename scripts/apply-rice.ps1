@@ -86,6 +86,9 @@ Write-Host "[OK] NoctaliaShot Screenshot Studio compiled to $noctaliaDir\Noctali
 & (Join-Path $RepoRoot "calendar-island\build-calendar-island.ps1") -OutDir $noctaliaDir
 Write-Host "[OK] Noctalia Calendar Island compiled to $noctaliaDir\CalendarIsland.exe" -ForegroundColor Green
 
+Copy-Item (Join-Path $RepoRoot "scripts\start-rice.ps1") (Join-Path $noctaliaDir "start-rice.ps1") -Force
+Copy-Item (Join-Path $RepoRoot "scripts\start-rice.vbs") (Join-Path $noctaliaDir "start-rice.vbs") -Force
+
 # Deploy Helium / Browser Dynamic Start Page
 $startPageDir = Join-Path $noctaliaDir "startpage"
 if (-not (Test-Path $startPageDir)) { New-Item -ItemType Directory -Path $startPageDir -Force | Out-Null }

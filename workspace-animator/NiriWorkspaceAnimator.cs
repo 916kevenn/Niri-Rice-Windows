@@ -539,11 +539,11 @@ namespace NiriWorkspaceAnimator
     internal class AnimatorController
     {
         private const int MaxWorkspaces = 9;
-        private const double TopBarOffsetDip = 48.0;
+        private const double TopBarOffsetDip = 42.0;
         private const double SlideGapDip = 0.0;
-        private const int SlideDurationMs = 240;
-        private const int OverviewZoomMs = 240;
-        private const int OverviewScrollMs = 180;
+        private const int SlideDurationMs = 175;
+        private const int OverviewZoomMs = 210;
+        private const int OverviewScrollMs = 160;
 
         private static readonly string[] WorkspaceLabels = new[]
         {
@@ -643,26 +643,45 @@ namespace NiriWorkspaceAnimator
             return idx;
         }
 
+        private DateTime _cachedWpMtime = DateTime.MinValue;
+
         private BitmapImage GetWallpaperImage()
         {
-            string wpPath = NativeWin32.GetCurrentWallpaperPath();
-            if (string.IsNullOrEmpty(wpPath)) return _cachedWpImage;
-            if (string.Equals(wpPath, _cachedWpPath, StringComparison.OrdinalIgnoreCase) && _cachedWpImage != null)
+            string unifiedWp = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                ".config", "noctalia", "current-wallpaper.jpg");
+            string wpPath = File.Exists(unifiedWp) ? unifiedWp : NativeWin32.GetCurrentWallpaperPath();
+            if (string.IsNullOrEmpty(wpPath) || !File.Exists(wpPath)) return _cachedWpImage;
+
+            DateTime mtime = DateTime.MinValue;
+            try { mtime = File.GetLastWriteTimeUtc(wpPath); } catch { }
+
+            if (string.Equals(wpPath, _cachedWpPath, StringComparison.OrdinalIgnoreCase) &&
+                mtime == _cachedWpMtime && _cachedWpImage != null)
             {
                 return _cachedWpImage;
             }
             try
             {
-                var bmp = new BitmapImage();
-                bmp.BeginInit();
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.DecodePixelWidth = Math.Max(1280, _physWidth);
-                bmp.UriSource = new Uri(wpPath, UriKind.Absolute);
-                bmp.EndInit();
-                bmp.Freeze();
-                _cachedWpPath = wpPath;
-                _cachedWpImage = bmp;
-                return bmp;
+                byte[] bytes = File.ReadAllBytes(wpPath);
+                using (var ms = new MemoryStream(bytes))
+                {
+                    var bmp = new BitmapImage();
+                    bmp.BeginInit();
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.DecodePixelWidth = Math.Max(1280, _physWidth);
+                    bmp.StreamSource = ms;
+                    bmp.EndInit();
+                    bmp.Freeze();
+
+                    // Wallpaper changed -> invalidate stale workspace snapshots so old wallpaper never blinks!
+                    for (int i = 0; i < MaxWorkspaces; i++) _workspaceCache[i] = null;
+
+                    _cachedWpPath = wpPath;
+                    _cachedWpMtime = mtime;
+                    _cachedWpImage = bmp;
+                    return bmp;
+                }
             }
             catch
             {
@@ -711,24 +730,31 @@ namespace NiriWorkspaceAnimator
             _frameATransform = new TranslateTransform();
             _frameBTransform = new TranslateTransform();
 
-            // Each slide frame shows strictly the work area below the floating YASB pills (y >= 48)
-            // so the slide window NEVER overlaps YASB — zero top-bar DWM glitches and half the GPU fill rate!
-            _frameAWpImage = new Image { Visibility = Visibility.Collapsed };
-            _frameBWpImage = new Image { Visibility = Visibility.Collapsed };
+            // Strict work-area frames below YASB (y >= 48) -> ZERO overlap with YASB, ZERO top-bar glitches!
+            _frameAWpImage = new Image { Stretch = Stretch.UniformToFill };
+            RenderOptions.SetBitmapScalingMode(_frameAWpImage, BitmapScalingMode.Linear);
+            _frameBWpImage = new Image { Stretch = Stretch.UniformToFill };
+            RenderOptions.SetBitmapScalingMode(_frameBWpImage, BitmapScalingMode.Linear);
 
             _frameAImage = new Image { Stretch = Stretch.Fill };
             RenderOptions.SetBitmapScalingMode(_frameAImage, BitmapScalingMode.Linear);
+            var gridA = new Grid();
+            gridA.Children.Add(_frameAWpImage);
+            gridA.Children.Add(_frameAImage);
             _frameAHost = new Border
             {
-                Child = _frameAImage,
+                Child = gridA,
                 RenderTransform = _frameATransform
             };
 
             _frameBImage = new Image { Stretch = Stretch.Fill };
             RenderOptions.SetBitmapScalingMode(_frameBImage, BitmapScalingMode.Linear);
+            var gridB = new Grid();
+            gridB.Children.Add(_frameBWpImage);
+            gridB.Children.Add(_frameBImage);
             _frameBHost = new Border
             {
-                Child = _frameBImage,
+                Child = gridB,
                 RenderTransform = _frameBTransform
             };
 
@@ -1022,8 +1048,7 @@ namespace NiriWorkspaceAnimator
                 _workspaceCache[fromIdx] = frameA;
             }
 
-            // 2. Position & show click-through overlay strictly below YASB (y = 48..bottom)
-            // Zero overlap with the YASB top bar -> zero top-bar visual glitches!
+            // 2. Position click-through overlay strictly below YASB (y = 48..bottom) -> zero top-bar glitches!
             double slideHeightDip = Math.Max(200.0, _fullHeightDip - TopBarOffsetDip);
             _slideWindow.Left = 0;
             _slideWindow.Top = TopBarOffsetDip;
@@ -1035,99 +1060,83 @@ namespace NiriWorkspaceAnimator
             _frameBHost.Width = _fullWidthDip;
             _frameBHost.Height = slideHeightDip;
 
+            var wpImg = GetWallpaperImage();
+            _frameAWpImage.Source = wpImg;
+            _frameBWpImage.Source = wpImg;
+
+            // Use cached incoming workspace immediately so animation starts at 0ms with ZERO pause!
+            BitmapSource cachedB = (toIdx >= 0 && toIdx < MaxWorkspaces) ? _workspaceCache[toIdx] : null;
             _frameAImage.Source = frameA;
-            _frameBImage.Source = null;
-            _frameATransform.Y = 0;
-            _frameBTransform.Y = slideHeightDip + SlideGapDip;
+            _frameBImage.Source = cachedB;
 
-            IntPtr slideHwnd = new WindowInteropHelper(_slideWindow).Handle;
-            if (slideHwnd != IntPtr.Zero)
-            {
-                // Enable capture exclusion ONLY for the brief BitBlt capture of Frame B
-                NativeWin32.SetWindowDisplayAffinity(slideHwnd, NativeWin32.WDA_EXCLUDEFROMCAPTURE);
-            }
+            double distance = slideHeightDip + SlideGapDip;
+            double aEndY = (toIdx > fromIdx) ? -distance : distance;
+            double bStartY = (toIdx > fromIdx) ? distance : -distance;
 
+            _frameATransform.Y = 0.0;
+            _frameBTransform.Y = bStartY;
+
+            // Show immediately (NO WDA_EXCLUDEFROMCAPTURE toggle -> zero DWM stall or flicker!)
             _slideWindow.Show();
 
-            // 3. Switch Komorebi workspace asynchronously underneath the excluded overlay
+            // 3. Switch Komorebi workspace in parallel WHILE the 180Hz slide is ALREADY moving!
             _currentWorkspace = toIdx;
             ThreadPool.QueueUserWorkItem(delegate(object state)
             {
                 NativeWin32.SyncGamesForWorkspaceSwitch(fromIdx, toIdx);
                 KomorebiHelper.FocusWorkspace(toIdx);
-                // With Cloak, DWM keeps window textures hot in VRAM; 40ms lets Komorebi finish
-                // cloaking the old workspace and uncloaking the new one with zero pop-in or ghosting.
-                Thread.Sleep(40);
-                BitmapSource frameB = NativeWin32.CaptureRegion(0, _physTopBar, _physWidth, _physWorkHeight);
-
-                _dispatcher.BeginInvoke(new Action(delegate()
-                {
-                    if (!_isSliding) return;
-
-                    // Turn OFF WDA_EXCLUDEFROMCAPTURE before animating for native 180Hz VSync composition
-                    if (slideHwnd != IntPtr.Zero)
-                    {
-                        NativeWin32.SetWindowDisplayAffinity(slideHwnd, NativeWin32.WDA_NONE);
-                    }
-
-                    if (frameB != null)
-                    {
-                        _workspaceCache[toIdx] = frameB;
-                    }
-                    _frameBImage.Source = frameB;
-
-                    double distance = slideHeightDip + SlideGapDip;
-                    double aEndY = (toIdx > fromIdx) ? -distance : distance;
-                    double bStartY = (toIdx > fromIdx) ? distance : -distance;
-
-                    _frameATransform.Y = 0.0;
-                    _frameBTransform.Y = bStartY;
-
-                    // Drive motion directly on every DWM VSync tick via Stopwatch (native 180Hz/240Hz!)
-                    Stopwatch sw = null;
-                    double durationMs = SlideDurationMs;
-
-                    EventHandler renderLoop = null;
-                    renderLoop = delegate(object s0, EventArgs e0)
-                    {
-                        if (!_isSliding)
-                        {
-                            CompositionTarget.Rendering -= renderLoop;
-                            _activeSlideHandler = null;
-                            return;
-                        }
-
-                        // First tick lets WPF upload Frame B to GPU before starting the clock
-                        if (sw == null)
-                        {
-                            sw = Stopwatch.StartNew();
-                            return;
-                        }
-
-                        double t = sw.Elapsed.TotalMilliseconds / durationMs;
-                        if (t >= 1.0)
-                        {
-                            _frameATransform.Y = aEndY;
-                            _frameBTransform.Y = 0.0;
-                            CompositionTarget.Rendering -= renderLoop;
-                            _activeSlideHandler = null;
-                            _slideWindow.Hide();
-                            _isSliding = false;
-                            return;
-                        }
-
-                        // Smooth Quartic Ease-Out: 1 - (1 - t)^4
-                        double inv = 1.0 - t;
-                        double eased = 1.0 - (inv * inv * inv * inv);
-
-                        _frameATransform.Y = aEndY * eased;
-                        _frameBTransform.Y = bStartY * (1.0 - eased);
-                    };
-
-                    _activeSlideHandler = renderLoop;
-                    CompositionTarget.Rendering += renderLoop;
-                }));
             });
+
+            // 4. Drive motion immediately on every DWM VSync tick via Stopwatch (0ms pre-animation pause!)
+            Stopwatch sw = Stopwatch.StartNew();
+            double durationMs = SlideDurationMs;
+
+            EventHandler renderLoop = null;
+            renderLoop = delegate(object s0, EventArgs e0)
+            {
+                if (!_isSliding)
+                {
+                    CompositionTarget.Rendering -= renderLoop;
+                    _activeSlideHandler = null;
+                    return;
+                }
+
+                double t = sw.Elapsed.TotalMilliseconds / durationMs;
+                if (t >= 1.0)
+                {
+                    _frameATransform.Y = aEndY;
+                    _frameBTransform.Y = 0.0;
+                    CompositionTarget.Rendering -= renderLoop;
+                    _activeSlideHandler = null;
+                    _slideWindow.Hide();
+                    _frameAImage.Source = null;
+                    _frameBImage.Source = null;
+                    _isSliding = false;
+
+                    // Refresh incoming workspace cache in background after reveal so next switch is crisp
+                    int capturedTo = toIdx;
+                    ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        Thread.Sleep(90);
+                        if (!_isSliding && _currentWorkspace == capturedTo)
+                        {
+                            BitmapSource fresh = NativeWin32.CaptureRegion(0, _physTopBar, _physWidth, _physWorkHeight);
+                            if (fresh != null) _workspaceCache[capturedTo] = fresh;
+                        }
+                    });
+                    return;
+                }
+
+                // Snappy Niri Quintic Ease-Out: 1 - (1 - t)^5
+                double inv = 1.0 - t;
+                double eased = 1.0 - (inv * inv * inv * inv * inv);
+
+                _frameATransform.Y = aEndY * eased;
+                _frameBTransform.Y = bStartY * (1.0 - eased);
+            };
+
+            _activeSlideHandler = renderLoop;
+            CompositionTarget.Rendering += renderLoop;
         }
 
         private double GetCardWidth() { return _fullWidthDip * 0.50; }
