@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Noctalia Dynamic Theme",
+  "version": "1.0.12345",
+  "description": "Dynamic Chromium/Helium browser color palette synced automatically to your current Noctalia wallpaper.",
+  "theme": {
+    "colors": {
+      "frame": [21, 25, 35],
+      "frame_inactive": [15, 19, 29],
+      "toolbar": [31, 37, 50],
+      "tab_text": [159, 181, 239],
+      "tab_background_text": [158, 164, 179],
+      "tab_background_text_inactive": [158, 164, 179],
+      "bookmark_text": [235, 236, 239],
+      "ntp_background": [21, 25, 35],
+      "ntp_text": [235, 236, 239],
+      "omnibox_background": [45, 53, 73],
+      "omnibox_text": [235, 236, 239],
+      "toolbar_button_icon": [159, 181, 239],
+      "button_background": [45, 53, 73]
+    }
+  }
+}

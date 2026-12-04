@@ -256,7 +256,7 @@ namespace NoctaliaLauncher
         private const int WM_SYSKEYUP = 0x0105;
         private const uint VK_LWIN = 0x5B;
         private const uint VK_RWIN = 0x5C;
-        private const byte VK_DUMMY = 0xFF;
+        private const byte VK_DUMMY = 0xE8; // Standard unassigned mask key to reliably cancel Win11 Start Menu
         private const uint KEYEVENTF_KEYUP = 0x0002;
 
         private const uint SHGFI_ICON = 0x000000100;
@@ -330,12 +330,22 @@ namespace NoctaliaLauncher
 
         public void PrewarmAndStart(bool showImmediately)
         {
-            InstallKeyboardHook();
-
             Left = -10000;
             Top = -10000;
             Show();
             Hide();
+
+            // Install WH_KEYBOARD_LL AFTER WPF first Show/Hide so startup never triggers LowLevelHooksTimeout
+            InstallKeyboardHook();
+
+            // Re-install keyboard hook after Lock/Unlock or RDP session switch
+            SystemEvents.SessionSwitch += (s, e) =>
+            {
+                if (e.Reason == SessionSwitchReason.SessionUnlock || e.Reason == SessionSwitchReason.SessionLogon)
+                {
+                    Dispatcher.BeginInvoke(new Action(ReinstallKeyboardHook));
+                }
+            };
 
             if (showImmediately)
             {
@@ -346,6 +356,12 @@ namespace NoctaliaLauncher
             {
                 ThreadPool.QueueUserWorkItem(delegate(object st) { BuildAppIndexSync(); });
             }
+        }
+
+        private void ReinstallKeyboardHook()
+        {
+            UninstallKeyboardHook();
+            InstallKeyboardHook();
         }
 
         private void InstallKeyboardHook()

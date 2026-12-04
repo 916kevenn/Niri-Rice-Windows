@@ -118,6 +118,14 @@ try {
 Write-Host "[OK] Browser Dynamic Start Page deployed to $startPageDir\index.html" -ForegroundColor Green
 Write-Host "     -> In your browser (chrome://extensions > Load unpacked) select: $startPageDir" -ForegroundColor Yellow
 
+# Deploy Helium / Chromium Dynamic Browser Theme extension
+$browserThemeDir = Join-Path $noctaliaDir "browser-theme"
+if (-not (Test-Path $browserThemeDir)) { New-Item -ItemType Directory -Path $browserThemeDir -Force | Out-Null }
+if (-not (Test-Path (Join-Path $browserThemeDir "manifest.json"))) {
+    Copy-Item (Join-Path $RepoRoot "browser-theme\manifest.json") (Join-Path $browserThemeDir "manifest.json") -Force
+}
+Write-Host "[OK] Browser Dynamic Theme extension deployed to $browserThemeDir" -ForegroundColor Green
+
 # 4. Windows Terminal (merge Noctalia scheme + Noctalia Frosted profile safely)
 $wtCandidates = @(
     "$env:LOCALAPPDATA\Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json",

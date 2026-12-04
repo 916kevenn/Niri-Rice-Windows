@@ -642,7 +642,7 @@ namespace DiscordVoiceWidget
             };
             _leaveBtn.MouseEnter += (s, e) => _leaveBtn.Background = leaveHoverBg;
             _leaveBtn.MouseLeave += (s, e) => _leaveBtn.Background = leaveNormalBg;
-            _leaveBtn.MouseLeftButtonUp += (s, e) => SendLeaveVoice();
+            _leaveBtn.MouseLeftButtonDown += (s, e) => { e.Handled = true; SendLeaveVoice(); };
             Grid.SetColumn(_leaveBtn, 4);
 
             controls.Children.Add(_muteBtn);
@@ -678,7 +678,7 @@ namespace DiscordVoiceWidget
             };
             b.MouseEnter += (s, e) => { if (b.Background != _dangerBrush) b.Background = _bgHover; };
             b.MouseLeave += (s, e) => { UpdateVoiceButtonStates(); };
-            b.MouseLeftButtonUp += (s, e) => onClick();
+            b.MouseLeftButtonDown += (s, e) => { e.Handled = true; onClick(); };
             return b;
         }
 
@@ -930,7 +930,9 @@ namespace DiscordVoiceWidget
             {
                 try
                 {
-                    var pipe = new NamedPipeClientStream(".", "discord-ipc-" + i, PipeDirection.InOut);
+                    // PipeOptions.Asynchronous enables true full-duplex overlapped I/O so Write (Mute/Deafen/Leave)
+                    // NEVER blocks waiting on the background Read loop!
+                    var pipe = new NamedPipeClientStream(".", "discord-ipc-" + i, PipeDirection.InOut, PipeOptions.Asynchronous);
                     pipe.Connect(300);
                     return pipe;
                 }
@@ -960,11 +962,11 @@ namespace DiscordVoiceWidget
                 {
                     if (_ipcPipe == null || !_ipcPipe.IsConnected) return;
                     byte[] body = Encoding.UTF8.GetBytes(jsonStr);
-                    byte[] header = new byte[8];
-                    Buffer.BlockCopy(BitConverter.GetBytes(opcode), 0, header, 0, 4);
-                    Buffer.BlockCopy(BitConverter.GetBytes(body.Length), 0, header, 4, 4);
-                    _ipcPipe.Write(header, 0, 8);
-                    _ipcPipe.Write(body, 0, body.Length);
+                    byte[] packet = new byte[8 + body.Length];
+                    Buffer.BlockCopy(BitConverter.GetBytes(opcode), 0, packet, 0, 4);
+                    Buffer.BlockCopy(BitConverter.GetBytes(body.Length), 0, packet, 4, 4);
+                    Buffer.BlockCopy(body, 0, packet, 8, body.Length);
+                    _ipcPipe.Write(packet, 0, packet.Length);
                     _ipcPipe.Flush();
                 }
                 catch { }

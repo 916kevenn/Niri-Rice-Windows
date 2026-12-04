@@ -2789,6 +2789,57 @@ namespace WallpaperSelector
                     }
                     catch { }
                 }
+
+                // 7. Generate Helium / Chromium Dynamic Theme extension (browser-theme/manifest.json)
+                string[] themeDirs = new[]
+                {
+                    System.IO.Path.Combine(userProfile, ".config", "noctalia", "browser-theme"),
+                    RiceRepo.Sub("browser-theme")
+                };
+                int verBuild = (int)(DateTime.UtcNow.Ticks % 60000);
+                string themeManifest = string.Format(
+                    "{{\r\n" +
+                    "  \"manifest_version\": 3,\r\n" +
+                    "  \"name\": \"Noctalia Dynamic Theme\",\r\n" +
+                    "  \"version\": \"1.0.{0}\",\r\n" +
+                    "  \"description\": \"Dynamic Chromium/Helium browser color palette synced automatically to your current Noctalia wallpaper.\",\r\n" +
+                    "  \"theme\": {{\r\n" +
+                    "    \"colors\": {{\r\n" +
+                    "      \"frame\": [{1}, {2}, {3}],\r\n" +
+                    "      \"frame_inactive\": [{4}, {5}, {6}],\r\n" +
+                    "      \"toolbar\": [{7}, {8}, {9}],\r\n" +
+                    "      \"tab_text\": [{10}, {11}, {12}],\r\n" +
+                    "      \"tab_background_text\": [{13}, {14}, {15}],\r\n" +
+                    "      \"tab_background_text_inactive\": [{13}, {14}, {15}],\r\n" +
+                    "      \"bookmark_text\": [{16}, {17}, {18}],\r\n" +
+                    "      \"ntp_background\": [{1}, {2}, {3}],\r\n" +
+                    "      \"ntp_text\": [{16}, {17}, {18}],\r\n" +
+                    "      \"omnibox_background\": [{19}, {20}, {21}],\r\n" +
+                    "      \"omnibox_text\": [{16}, {17}, {18}],\r\n" +
+                    "      \"toolbar_button_icon\": [{10}, {11}, {12}],\r\n" +
+                    "      \"button_background\": [{19}, {20}, {21}]\r\n" +
+                    "    }}\r\n" +
+                    "  }}\r\n" +
+                    "}}\r\n",
+                    verBuild,
+                    bgBase.R, bgBase.G, bgBase.B,
+                    Math.Max(0, bgBase.R - 6), Math.Max(0, bgBase.G - 6), Math.Max(0, bgBase.B - 6),
+                    bgSurface.R, bgSurface.G, bgSurface.B,
+                    accentPrimary.R, accentPrimary.G, accentPrimary.B,
+                    textMuted.R, textMuted.G, textMuted.B,
+                    textPrimary.R, textPrimary.G, textPrimary.B,
+                    bgHover.R, bgHover.G, bgHover.B);
+
+                var utf8NoBom = new UTF8Encoding(false);
+                foreach (string td in themeDirs)
+                {
+                    try
+                    {
+                        if (!Directory.Exists(td)) Directory.CreateDirectory(td);
+                        File.WriteAllText(System.IO.Path.Combine(td, "manifest.json"), themeManifest, utf8NoBom);
+                    }
+                    catch { }
+                }
             }
             catch { }
         }

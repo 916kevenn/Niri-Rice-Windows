@@ -31,6 +31,7 @@ namespace NoctaliaMediaIsland
     {
         public double TimeSec;
         public string Text;
+        public string RomajiText;
     }
 
     public class LyricsResult
@@ -38,6 +39,7 @@ namespace NoctaliaMediaIsland
         public bool IsSynced;
         public List<LyricLine> Lines;
         public string Status;
+        public bool KanjiRomajiRequested;
     }
 
     public class MediaSnapshot
@@ -218,6 +220,9 @@ namespace NoctaliaMediaIsland
         private TextBlock _sourcePillText;
         private Ellipse _sourceDot;
         private TextBlock _lyricsBadgeText;
+        private Border _romajiPill;
+        private TextBlock _romajiPillText;
+        private bool _romajiEnabled = false;
 
         private System.Windows.Controls.Image _albumArtImage;
         private Border _albumArtPlaceholder;
@@ -251,6 +256,11 @@ namespace NoctaliaMediaIsland
         private MediaSnapshot _currentMedia = new MediaSnapshot();
         private string _currentTrackKey = "";
         private string _currentArtTrackKey = "";
+        private double _lastPolledPosSec = -1;
+        private DateTimeOffset _lastPosChangeUtc = DateTimeOffset.MinValue;
+        private DateTimeOffset _trackStartUtc = DateTimeOffset.UtcNow;
+        private DateTimeOffset _lastAudioActiveUtc = DateTimeOffset.MinValue;
+        private double _fallbackElapsedSec = 0;
         private Dictionary<string, LyricsResult> _lyricsCache = new Dictionary<string, LyricsResult>();
         private LyricsResult _activeLyrics = null;
         private int _lastActiveLyricIndex = -999;
@@ -427,12 +437,41 @@ namespace NoctaliaMediaIsland
                 FontSize = 11,
                 Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(165, 230, 238, 246)),
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 10, 0)
+                Margin = new Thickness(0, 0, 8, 0)
             };
+
+            _romajiPillText = new TextBlock
+            {
+                Text = "Romaji",
+                FontFamily = new System.Windows.Media.FontFamily("JetBrainsMono NFP, Segoe UI"),
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(220, 240, 245, 250)),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            _romajiPill = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(34, 255, 255, 255)),
+                BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(36, 255, 255, 255)),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(8, 2, 8, 2),
+                Margin = new Thickness(0, 0, 8, 0),
+                Cursor = Cursors.Hand,
+                ToolTip = "Convert Japanese lyrics (Hiragana / Katakana / Kanji) to Romaji",
+                Child = _romajiPillText
+            };
+            _romajiPill.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                e.Handled = true;
+                ToggleRomaji();
+            };
+
             Button closeBtn = CreateIconButton("\uf00d", 11, 22, 22, false);
             closeBtn.ToolTip = "Close (Esc)";
             closeBtn.Click += delegate { HideIsland(); };
             rightHeader.Children.Add(_lyricsBadgeText);
+            rightHeader.Children.Add(_romajiPill);
             rightHeader.Children.Add(closeBtn);
             Grid.SetColumn(rightHeader, 2);
             topStrip.Children.Add(rightHeader);
@@ -1099,7 +1138,31 @@ namespace NoctaliaMediaIsland
                     EnsureSmtcManager();
                     if (_smtcManager != null)
                     {
-                        GlobalSystemMediaTransportControlsSession session = _smtcManager.GetCurrentSession();
+                        // Prefer an actively Playing session if multiple media apps are open (e.g. Spotifast + Browser)
+                        GlobalSystemMediaTransportControlsSession session = null;
+                        try
+                        {
+                            var allSessions = _smtcManager.GetSessions();
+                            if (allSessions != null)
+                            {
+                                for (int i = 0; i < allSessions.Count; i++)
+                                {
+                                    var s = allSessions[i];
+                                    if (s == null) continue;
+                                    var pInfo = s.GetPlaybackInfo();
+                                    if (pInfo != null &&
+                                        (pInfo.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing ||
+                                         pInfo.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Changing))
+                                    {
+                                        session = s;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        catch { }
+                        if (session == null) session = _smtcManager.GetCurrentSession();
+
                         if (session != null)
                         {
                             snap.HasSession = true;
@@ -1108,7 +1171,10 @@ namespace NoctaliaMediaIsland
                             GlobalSystemMediaTransportControlsSessionPlaybackInfo pb = session.GetPlaybackInfo();
                             if (pb != null)
                             {
-                                snap.IsPlaying = (pb.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing);
+                                // Treat Changing (new song buffering in Spotifast) as Playing so it never flashes Paused
+                                snap.IsPlaying =
+                                    (pb.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing ||
+                                     pb.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Changing);
                             }
 
                             GlobalSystemMediaTransportControlsSessionTimelineProperties tl = session.GetTimelineProperties();
@@ -1116,7 +1182,13 @@ namespace NoctaliaMediaIsland
                             {
                                 snap.PositionSec = tl.Position.TotalSeconds;
                                 snap.DurationSec = tl.EndTime.TotalSeconds;
-                                snap.LastUpdatedUtc = tl.LastUpdatedTime.ToUniversalTime();
+                                DateTimeOffset lu = tl.LastUpdatedTime.ToUniversalTime();
+                                // Guard against stale/epoch LastUpdatedTime on track change
+                                if (lu.Year < 2020 || Math.Abs((DateTimeOffset.UtcNow - lu).TotalSeconds) > 3600)
+                                {
+                                    lu = DateTimeOffset.UtcNow;
+                                }
+                                snap.LastUpdatedUtc = lu;
                             }
 
                             GlobalSystemMediaTransportControlsSessionMediaProperties props =
@@ -1128,6 +1200,49 @@ namespace NoctaliaMediaIsland
                                 snap.Album = (props.AlbumTitle ?? "").Trim();
 
                                 string key = (snap.Title + "|" + snap.Artist).ToLowerInvariant();
+                                bool isNewTrack = (key != _currentTrackKey);
+                                if (isNewTrack)
+                                {
+                                    _trackStartUtc = DateTimeOffset.UtcNow;
+                                    _lastPosChangeUtc = DateTimeOffset.UtcNow;
+                                    _fallbackElapsedSec = snap.PositionSec;
+                                }
+
+                                // Check real Windows Core Audio output peak when SMTC claims Paused (fixes Spotifast SMTC bug on new songs!)
+                                if (!snap.IsPlaying)
+                                {
+                                    bool audioActive = AudioActivityProbe.IsAppOutputtingAudio(snap.SourceApp);
+                                    if (audioActive)
+                                    {
+                                        snap.IsPlaying = true;
+                                        _lastAudioActiveUtc = DateTimeOffset.UtcNow;
+                                    }
+                                    else if ((DateTimeOffset.UtcNow - _lastAudioActiveUtc).TotalSeconds < 1.4 && !isNewTrack)
+                                    {
+                                        // Brief silence gap between notes/beats -> stay Playing
+                                        snap.IsPlaying = true;
+                                    }
+                                }
+                                else
+                                {
+                                    _lastAudioActiveUtc = DateTimeOffset.UtcNow;
+                                }
+
+                                // If Position is advancing on the same track, it's definitely Playing
+                                if (!isNewTrack && snap.PositionSec > _lastPolledPosSec + 0.05)
+                                {
+                                    snap.IsPlaying = true;
+                                    _lastPosChangeUtc = DateTimeOffset.UtcNow;
+                                    _fallbackElapsedSec = snap.PositionSec;
+                                }
+                                else if (snap.IsPlaying && snap.PositionSec <= 0.01 && !isNewTrack)
+                                {
+                                    // Spotifast left SMTC Position stuck at 0:00 while audio is playing -> track elapsed time ourselves!
+                                    snap.PositionSec = (DateTimeOffset.UtcNow - _trackStartUtc).TotalSeconds;
+                                    snap.LastUpdatedUtc = DateTimeOffset.UtcNow;
+                                }
+                                _lastPolledPosSec = snap.PositionSec;
+
                                 if (key != _currentArtTrackKey && props.Thumbnail != null)
                                 {
                                     snap.ThumbnailBytes = ReadThumbnailBytes(props.Thumbnail);
@@ -1382,6 +1497,170 @@ namespace NoctaliaMediaIsland
             }
         }
 
+        private void ToggleRomaji()
+        {
+            _romajiEnabled = !_romajiEnabled;
+            UpdateRomajiPillVisual();
+            if (_romajiEnabled && _activeLyrics != null)
+            {
+                EnsureKanjiRomajiAsync(_activeLyrics);
+            }
+            if (_activeLyrics != null && _activeLyrics.Lines != null && _activeLyrics.Lines.Count > 0)
+            {
+                int idx = (_lastActiveLyricIndex >= 0 && _lastActiveLyricIndex < _activeLyrics.Lines.Count) ? _lastActiveLyricIndex : 0;
+                RenderLyricsWindow(idx, false);
+            }
+        }
+
+        private void UpdateRomajiPillVisual()
+        {
+            if (_romajiPill == null || _romajiPillText == null) return;
+            if (_romajiEnabled)
+            {
+                _romajiPill.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(
+                    (byte)Math.Min(255, _albumTint.R + 45),
+                    (byte)Math.Min(255, _albumTint.G + 45),
+                    (byte)Math.Min(255, _albumTint.B + 45)));
+                _romajiPill.BorderBrush = System.Windows.Media.Brushes.Transparent;
+                _romajiPillText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(16, 18, 24));
+            }
+            else
+            {
+                _romajiPill.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(34, 255, 255, 255));
+                _romajiPill.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(36, 255, 255, 255));
+                _romajiPillText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(220, 240, 245, 250));
+            }
+        }
+
+        private void EnsureKanjiRomajiAsync(LyricsResult res)
+        {
+            if (res == null || res.Lines == null || res.Lines.Count == 0 || res.KanjiRomajiRequested) return;
+            var jpIndices = new List<int>();
+            for (int i = 0; i < res.Lines.Count; i++)
+            {
+                string t = res.Lines[i].Text ?? "";
+                if (JapaneseRomaji.ContainsKanji(t) || JapaneseRomaji.ContainsKana(t))
+                {
+                    jpIndices.Add(i);
+                }
+            }
+            if (jpIndices.Count == 0) { res.KanjiRomajiRequested = true; return; }
+
+            res.KanjiRomajiRequested = true;
+            LyricsResult captured = res;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool updatedAny = false;
+                try
+                {
+                    int batchSize = 12;
+                    for (int b = 0; b < jpIndices.Count; b += batchSize)
+                    {
+                        int count = Math.Min(batchSize, jpIndices.Count - b);
+                        var sb = new StringBuilder();
+                        for (int k = 0; k < count; k++)
+                        {
+                            if (k > 0) sb.Append("\n");
+                            sb.Append((captured.Lines[jpIndices[b + k]].Text ?? "").Replace("\r", "").Replace("\n", " "));
+                        }
+
+                        string joinedRomaji = FetchJapaneseRomanization(sb.ToString());
+                        bool batchOk = false;
+                        if (!string.IsNullOrWhiteSpace(joinedRomaji))
+                        {
+                            string norm = joinedRomaji.Replace("\r\n", "\n").Replace("\r", "\n");
+                            string[] romLines = norm.Split(new char[] { '\n' });
+                            if (romLines.Length == count)
+                            {
+                                for (int k = 0; k < count; k++)
+                                {
+                                    string rLine = romLines[k].Trim();
+                                    if (!string.IsNullOrEmpty(rLine))
+                                    {
+                                        captured.Lines[jpIndices[b + k]].RomajiText = JapaneseRomaji.ToRomaji(rLine);
+                                        updatedAny = true;
+                                    }
+                                }
+                                batchOk = true;
+                            }
+                        }
+
+                        // Fallback: if Google merged/split lines in the batch, romanize each line individually
+                        if (!batchOk)
+                        {
+                            for (int k = 0; k < count; k++)
+                            {
+                                int lineIdx = jpIndices[b + k];
+                                string one = FetchJapaneseRomanization(captured.Lines[lineIdx].Text ?? "");
+                                if (!string.IsNullOrWhiteSpace(one))
+                                {
+                                    captured.Lines[lineIdx].RomajiText = JapaneseRomaji.ToRomaji(one.Trim());
+                                    updatedAny = true;
+                                }
+                            }
+                        }
+
+                        if (updatedAny)
+                        {
+                            Dispatcher.BeginInvoke(new Action(delegate
+                            {
+                                if (_romajiEnabled && _activeLyrics == captured && _activeLyrics.Lines.Count > 0)
+                                {
+                                    int idx = (_lastActiveLyricIndex >= 0 && _lastActiveLyricIndex < _activeLyrics.Lines.Count) ? _lastActiveLyricIndex : 0;
+                                    RenderLyricsWindow(idx, false);
+                                }
+                            }));
+                        }
+                    }
+                }
+                catch { }
+            });
+        }
+
+        private static string FetchJapaneseRomanization(string jpText)
+        {
+            if (string.IsNullOrWhiteSpace(jpText)) return null;
+            try
+            {
+                // Include dt=t&dt=rm so Google reliably returns the source Japanese romanization in seg[3]
+                string url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=en&dt=t&dt=rm&q=" + Uri.EscapeDataString(jpText);
+                string json = HttpGetText(url);
+                if (string.IsNullOrEmpty(json)) return null;
+
+                JavaScriptSerializer js = new JavaScriptSerializer();
+                object parsed = js.DeserializeObject(json);
+                object[] root = ToObjectArray(parsed);
+                if (root == null || root.Length == 0) return null;
+
+                object[] sentences = ToObjectArray(root[0]);
+                if (sentences == null) return null;
+
+                // With dt=t&dt=rm, the final element of sentences is [null, null, null, "<full source romaji>"]
+                var sb = new StringBuilder();
+                for (int i = 0; i < sentences.Length; i++)
+                {
+                    object[] seg = ToObjectArray(sentences[i]);
+                    if (seg == null) continue;
+                    if (seg.Length >= 4 && seg[3] is string && !string.IsNullOrEmpty((string)seg[3]))
+                    {
+                        sb.Append((string)seg[3]);
+                    }
+                }
+                return sb.Length > 0 ? sb.ToString() : null;
+            }
+            catch { return null; }
+        }
+
+        private static object[] ToObjectArray(object o)
+        {
+            if (o is object[]) return (object[])o;
+            IEnumerable en = o as IEnumerable;
+            if (en == null || o is string) return null;
+            var list = new List<object>();
+            foreach (object item in en) list.Add(item);
+            return list.ToArray();
+        }
+
         private void RenderLyricsWindow(int centerIdx, bool animate)
         {
             _lyricsEmptyText.Visibility = Visibility.Collapsed;
@@ -1392,7 +1671,19 @@ namespace NoctaliaMediaIsland
                 int idx = centerIdx + (slot - 2);
                 if (idx >= 0 && idx < lines.Count)
                 {
-                    _lyricBlocks[slot].Text = lines[idx].Text;
+                    LyricLine line = lines[idx];
+                    if (_romajiEnabled)
+                    {
+                        if (string.IsNullOrEmpty(line.RomajiText))
+                        {
+                            line.RomajiText = JapaneseRomaji.ToRomaji(line.Text);
+                        }
+                        _lyricBlocks[slot].Text = line.RomajiText;
+                    }
+                    else
+                    {
+                        _lyricBlocks[slot].Text = line.Text;
+                    }
                 }
                 else
                 {
@@ -1547,6 +1838,7 @@ namespace NoctaliaMediaIsland
             }
             _lyricsBadgeText.Text = res.IsSynced ? "Synced Lyrics" : "Plain Lyrics";
             _lyricsEmptyText.Visibility = Visibility.Collapsed;
+            if (_romajiEnabled) EnsureKanjiRomajiAsync(res);
         }
 
         private static LyricsResult FetchLyricsFromLrclib(string rawTitle, string rawArtist, string rawAlbum, double durationSec)
@@ -1762,6 +2054,290 @@ namespace NoctaliaMediaIsland
             int comma = s.IndexOf(',');
             if (comma > 0) s = s.Substring(0, comma);
             return s.Trim();
+        }
+    }
+
+    internal static class JapaneseRomaji
+    {
+        private static readonly Dictionary<string, string> Digraphs = new Dictionary<string, string>
+        {
+            // Hiragana yoon
+            {"きゃ","kya"},{"きゅ","kyu"},{"きょ","kyo"},
+            {"しゃ","sha"},{"しゅ","shu"},{"しょ","sho"},
+            {"ちゃ","cha"},{"ちゅ","chu"},{"ちょ","cho"},
+            {"にゃ","nya"},{"にゅ","nyu"},{"にょ","nyo"},
+            {"ひゃ","hya"},{"ひゅ","hyu"},{"ひょ","hyo"},
+            {"みゃ","mya"},{"みゅ","myu"},{"みょ","myo"},
+            {"りゃ","rya"},{"りゅ","ryu"},{"りょ","ryo"},
+            {"ぎゃ","gya"},{"ぎゅ","gyu"},{"ぎょ","gyo"},
+            {"じゃ","ja"},{"じゅ","ju"},{"じょ","jo"},
+            {"ぢゃ","ja"},{"ぢゅ","ju"},{"ぢょ","jo"},
+            {"びゃ","bya"},{"びゅ","byu"},{"びょ","byo"},
+            {"ぴゃ","pya"},{"ぴゅ","pyu"},{"ぴょ","pyo"},
+            {"ふぁ","fa"},{"ふぃ","fi"},{"ふぇ","fe"},{"ふぉ","fo"},
+            {"てぃ","ti"},{"でぃ","di"},{"うぃ","wi"},{"うぇ","we"},{"うぉ","wo"},
+            {"ゔぁ","va"},{"ゔぃ","vi"},{"ゔぇ","ve"},{"ゔぉ","vo"},
+            // Katakana yoon & foreign combos
+            {"キャ","kya"},{"キュ","kyu"},{"キョ","kyo"},
+            {"シャ","sha"},{"シュ","shu"},{"ショ","sho"},
+            {"チャ","cha"},{"チュ","chu"},{"チョ","cho"},
+            {"ニャ","nya"},{"ニュ","nyu"},{"ニョ","nyo"},
+            {"ヒャ","hya"},{"ヒュ","hyu"},{"ヒョ","hyo"},
+            {"ミャ","mya"},{"ミュ","myu"},{"ミョ","myo"},
+            {"リャ","rya"},{"リュ","ryu"},{"リョ","ryo"},
+            {"ギャ","gya"},{"ギュ","gyu"},{"ギョ","gyo"},
+            {"ジャ","ja"},{"ジュ","ju"},{"ジョ","jo"},
+            {"ヂャ","ja"},{"ヂュ","ju"},{"ヂョ","jo"},
+            {"ビャ","bya"},{"ビュ","byu"},{"ビョ","byo"},
+            {"ピャ","pya"},{"ピュ","pyu"},{"ピョ","pyo"},
+            {"ファ","fa"},{"フィ","fi"},{"フェ","fe"},{"フォ","fo"},
+            {"ティ","ti"},{"ディ","di"},{"トゥ","tu"},{"ドゥ","du"},
+            {"ウィ","wi"},{"ウェ","we"},{"ウォ","wo"},
+            {"ヴァ","va"},{"ヴィ","vi"},{"ヴェ","ve"},{"ヴォ","vo"},
+            {"シェ","she"},{"ジェ","je"},{"チェ","che"},{"ツァ","tsa"}
+        };
+
+        private static readonly Dictionary<char, string> Singles = new Dictionary<char, string>
+        {
+            // Hiragana
+            {'あ',"a"},{'い',"i"},{'う',"u"},{'え',"e"},{'お',"o"},
+            {'か',"ka"},{'き',"ki"},{'く',"ku"},{'け',"ke"},{'こ',"ko"},
+            {'さ',"sa"},{'し',"shi"},{'す',"su"},{'せ',"se"},{'そ',"so"},
+            {'た',"ta"},{'ち',"chi"},{'つ',"tsu"},{'て',"te"},{'と',"to"},
+            {'な',"na"},{'に',"ni"},{'ぬ',"nu"},{'ね',"ne"},{'の',"no"},
+            {'は',"ha"},{'ひ',"hi"},{'ふ',"fu"},{'へ',"he"},{'ほ',"ho"},
+            {'ま',"ma"},{'み',"mi"},{'む',"mu"},{'め',"me"},{'も',"mo"},
+            {'や',"ya"},{'ゆ',"yu"},{'よ',"yo"},
+            {'ら',"ra"},{'り',"ri"},{'る',"ru"},{'れ',"re"},{'ろ',"ro"},
+            {'わ',"wa"},{'ゐ',"wi"},{'ゑ',"we"},{'を',"wo"},{'ん',"n"},
+            {'が',"ga"},{'ぎ',"gi"},{'ぐ',"gu"},{'げ',"ge"},{'ご',"go"},
+            {'ざ',"za"},{'じ',"ji"},{'ず',"zu"},{'ぜ',"ze"},{'ぞ',"zo"},
+            {'だ',"da"},{'ぢ',"ji"},{'づ',"zu"},{'で',"de"},{'ど',"do"},
+            {'ば',"ba"},{'び',"bi"},{'ぶ',"bu"},{'べ',"be"},{'ぼ',"bo"},
+            {'ぱ',"pa"},{'ぴ',"pi"},{'ぷ',"pu"},{'ぺ',"pe"},{'ぽ',"po"},
+            {'ゔ',"vu"},
+            {'ぁ',"a"},{'ぃ',"i"},{'ぅ',"u"},{'ぇ',"e"},{'ぉ',"o"},
+            {'ゃ',"ya"},{'ゅ',"yu"},{'ょ',"yo"},{'ゎ',"wa"},
+            // Katakana
+            {'ア',"a"},{'イ',"i"},{'ウ',"u"},{'エ',"e"},{'オ',"o"},
+            {'カ',"ka"},{'キ',"ki"},{'ク',"ku"},{'ケ',"ke"},{'コ',"ko"},
+            {'サ',"sa"},{'シ',"shi"},{'ス',"su"},{'セ',"se"},{'ソ',"so"},
+            {'タ',"ta"},{'チ',"chi"},{'ツ',"tsu"},{'テ',"te"},{'ト',"to"},
+            {'ナ',"na"},{'ニ',"ni"},{'ヌ',"nu"},{'ネ',"ne"},{'ノ',"no"},
+            {'ハ',"ha"},{'ヒ',"hi"},{'フ',"fu"},{'ヘ',"he"},{'ホ',"ho"},
+            {'マ',"ma"},{'ミ',"mi"},{'ム',"mu"},{'メ',"me"},{'モ',"mo"},
+            {'ヤ',"ya"},{'ユ',"yu"},{'ヨ',"yo"},
+            {'ラ',"ra"},{'リ',"ri"},{'ル',"ru"},{'レ',"re"},{'ロ',"ro"},
+            {'ワ',"wa"},{'ヰ',"wi"},{'ヱ',"we"},{'ヲ',"wo"},{'ン',"n"},
+            {'ガ',"ga"},{'ギ',"gi"},{'グ',"gu"},{'ゲ',"ge"},{'ゴ',"go"},
+            {'ザ',"za"},{'ジ',"ji"},{'ズ',"zu"},{'ゼ',"ze"},{'ゾ',"zo"},
+            {'ダ',"da"},{'ヂ',"ji"},{'ヅ',"zu"},{'デ',"de"},{'ド',"do"},
+            {'バ',"ba"},{'ビ',"bi"},{'ブ',"bu"},{'ベ',"be"},{'ボ',"bo"},
+            {'パ',"pa"},{'ピ',"pi"},{'プ',"pu"},{'ペ',"pe"},{'ポ',"po"},
+            {'ヴ',"vu"},
+            {'ァ',"a"},{'ィ',"i"},{'ゥ',"u"},{'ェ',"e"},{'ォ',"o"},
+            {'ャ',"ya"},{'ュ',"yu"},{'ョ',"yo"},{'ヮ',"wa"},
+            // Japanese punctuation
+            {'、',", "},{'。',". "},{'！',"!"},{'？',"?"},{'　'," "},{'「',"\""},{'」',"\""},{'・'," "}
+        };
+
+        public static bool ContainsKanji(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char ch = s[i];
+                if (ch >= '\u4E00' && ch <= '\u9FFF') return true;
+            }
+            return false;
+        }
+
+        public static bool ContainsKana(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            for (int i = 0; i < s.Length; i++)
+            {
+                char ch = s[i];
+                if ((ch >= '\u3040' && ch <= '\u309F') || (ch >= '\u30A0' && ch <= '\u30FF')) return true;
+            }
+            return false;
+        }
+
+        public static string ToRomaji(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return "";
+            var sb = new StringBuilder(input.Length * 2);
+            bool doubleNext = false;
+
+            for (int i = 0; i < input.Length; i++)
+            {
+                char ch = input[i];
+
+                // Sokuon (small tsu): doubles the next consonant
+                if (ch == 'っ' || ch == 'ッ')
+                {
+                    doubleNext = true;
+                    continue;
+                }
+
+                // Prolonged sound mark: repeat last vowel
+                if (ch == 'ー')
+                {
+                    if (sb.Length > 0)
+                    {
+                        char last = sb[sb.Length - 1];
+                        if (last == 'a' || last == 'i' || last == 'u' || last == 'e' || last == 'o')
+                            sb.Append(last);
+                    }
+                    continue;
+                }
+
+                string rom = null;
+                if (i + 1 < input.Length)
+                {
+                    string pair = input.Substring(i, 2);
+                    if (Digraphs.TryGetValue(pair, out rom))
+                    {
+                        i++;
+                    }
+                }
+
+                if (rom == null)
+                {
+                    Singles.TryGetValue(ch, out rom);
+                }
+
+                if (rom != null)
+                {
+                    if (doubleNext && rom.Length > 0)
+                    {
+                        char first = rom[0];
+                        if (first != 'a' && first != 'i' && first != 'u' && first != 'e' && first != 'o')
+                        {
+                            sb.Append(rom.StartsWith("ch") ? 't' : first);
+                        }
+                        doubleNext = false;
+                    }
+                    sb.Append(rom);
+                }
+                else
+                {
+                    doubleNext = false;
+                    sb.Append(ch);
+                }
+            }
+
+            return sb.ToString();
+        }
+    }
+
+    internal static class AudioActivityProbe
+    {
+        [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")]
+        private class MMDeviceEnumerator { }
+
+        [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IMMDeviceEnumerator
+        {
+            int NotImpl1();
+            [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice ppDevice);
+        }
+
+        [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IMMDevice
+        {
+            [PreserveSig] int Activate(ref Guid iid, int dwClsCtx, IntPtr pActivationParams,
+                [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
+        }
+
+        [Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IAudioSessionManager2
+        {
+            int NotImpl1();
+            int NotImpl2();
+            [PreserveSig] int GetSessionEnumerator(out IAudioSessionEnumerator SessionEnum);
+        }
+
+        [Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IAudioSessionEnumerator
+        {
+            [PreserveSig] int GetCount(out int SessionCount);
+            [PreserveSig] int GetSession(int SessionCount, out IAudioSessionControl2 Session);
+        }
+
+        [Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IAudioSessionControl2
+        {
+            [PreserveSig] int GetState(out int pRetVal);
+            [PreserveSig] int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string pRetVal);
+            int NotImpl1(); int NotImpl2(); int NotImpl3(); int NotImpl4();
+            int NotImpl5(); int NotImpl6(); int NotImpl7(); int NotImpl8(); int NotImpl9();
+            [PreserveSig] int GetProcessId(out uint pRetVal);
+            [PreserveSig] int IsSystemSoundsSession();
+        }
+
+        [Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IAudioMeterInformation
+        {
+            [PreserveSig] int GetPeakValue(out float pfPeak);
+        }
+
+        public static bool IsAppOutputtingAudio(string sourceAppHint)
+        {
+            try
+            {
+                var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumerator());
+                IMMDevice dev;
+                if (enumerator.GetDefaultAudioEndpoint(0, 1, out dev) != 0 || dev == null) return false;
+
+                Guid iid = typeof(IAudioSessionManager2).GUID;
+                object mgrObj;
+                if (dev.Activate(ref iid, 23, IntPtr.Zero, out mgrObj) != 0 || mgrObj == null) return false;
+
+                var mgr = (IAudioSessionManager2)mgrObj;
+                IAudioSessionEnumerator sessEnum;
+                if (mgr.GetSessionEnumerator(out sessEnum) != 0 || sessEnum == null) return false;
+
+                int count;
+                sessEnum.GetCount(out count);
+                string hint = (sourceAppHint ?? "").ToLowerInvariant();
+
+                for (int i = 0; i < count; i++)
+                {
+                    IAudioSessionControl2 ctrl;
+                    if (sessEnum.GetSession(i, out ctrl) != 0 || ctrl == null) continue;
+
+                    int state;
+                    ctrl.GetState(out state);
+                    if (state != 1) continue; // 1 = AudioSessionStateActive
+
+                    uint pid;
+                    ctrl.GetProcessId(out pid);
+                    if (pid == 0) continue;
+
+                    string pname = "";
+                    try { pname = (Process.GetProcessById((int)pid).ProcessName ?? "").ToLowerInvariant(); } catch { }
+
+                    bool matches = string.IsNullOrEmpty(hint) ||
+                        pname.Contains(hint) ||
+                        (hint == "browser" && (pname.Contains("helium") || pname.Contains("chrome") || pname.Contains("msedge") || pname.Contains("firefox") || pname.Contains("brave")));
+
+                    if (!matches) continue;
+
+                    var meter = ctrl as IAudioMeterInformation;
+                    if (meter != null)
+                    {
+                        float peak;
+                        if (meter.GetPeakValue(out peak) == 0 && peak > 0.001f) return true;
+                    }
+                    else
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
         }
     }
 }

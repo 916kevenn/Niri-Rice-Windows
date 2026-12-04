@@ -163,6 +163,17 @@ namespace ExplorerStyler
             return (uint)(r | (g << 8) | (b << 16));
         }
 
+        public static bool IsTaskbarWindow(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            var sb = new StringBuilder(64);
+            int len = GetClassName(hwnd, sb, sb.Capacity);
+            if (len <= 0) return false;
+            string cls = sb.ToString();
+            return string.Equals(cls, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool IsExplorerWindow(IntPtr hwnd)
         {
             if (hwnd == IntPtr.Zero || !IsWindowVisible(hwnd)) return false;
@@ -246,11 +257,25 @@ namespace ExplorerStyler
                 if (visible)
                 {
                     SetWindowRgn(hwnd, IntPtr.Zero, true);
+                    int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
+                    if ((ex & WS_EX_LAYERED) != 0)
+                    {
+                        SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+                        SetWindowLong(hwnd, GWL_EXSTYLE, ex & ~WS_EX_LAYERED);
+                    }
                 }
                 else
                 {
+                    // Combine 0x0 region (unclickable) + LWA_ALPHA=0 (invisible even for XAML/Windhawk taskbars!)
+                    // while keeping SW_SHOW so YASB's systray continues working cleanly.
                     IntPtr emptyRgn = CreateRectRgn(0, 0, 0, 0);
                     SetWindowRgn(hwnd, emptyRgn, true);
+                    int ex = GetWindowLong(hwnd, GWL_EXSTYLE);
+                    if ((ex & WS_EX_LAYERED) == 0)
+                    {
+                        SetWindowLong(hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED);
+                    }
+                    SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA);
                 }
             };
 
@@ -387,8 +412,8 @@ namespace ExplorerStyler
             }
             catch { }
 
-            // Low-overhead safety sweep every 8s (WinEventHook already styles new Explorer windows instantly)
-            _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(8000) };
+            // Light safety sweep every 2.5s (0% CPU, zero disk I/O) + instant WinEventHook re-hide
+            _pollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(2500) };
             _pollTimer.Tick += (s, e) =>
             {
                 ExplorerThemeEngine.SetTaskbarVisible(false);
@@ -401,7 +426,11 @@ namespace ExplorerStyler
             int idObject, int idChild, uint dwEventThread, uint dwmsEventTime)
         {
             if (idObject != 0 || hwnd == IntPtr.Zero) return;
-            if (ExplorerThemeEngine.IsExplorerWindow(hwnd))
+            if (ExplorerThemeEngine.IsTaskbarWindow(hwnd))
+            {
+                ExplorerThemeEngine.SetTaskbarVisible(false);
+            }
+            else if (ExplorerThemeEngine.IsExplorerWindow(hwnd))
             {
                 ExplorerThemeEngine.StyleWindow(hwnd, GetCachedColors());
             }
