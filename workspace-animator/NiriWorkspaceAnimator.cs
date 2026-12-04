@@ -555,6 +555,77 @@ namespace NiriWorkspaceAnimator
             catch { }
         }
 
+        private static readonly System.Collections.Generic.List<Int32Rect> _komorebiMonitorRects =
+            new System.Collections.Generic.List<Int32Rect>();
+        private static DateTime _lastMonitorInfoFetch = DateTime.MinValue;
+
+        public static int ResolveMonitorIndex(int physX, int physY)
+        {
+            try
+            {
+                // Refresh monitor rect table at most every 15s (or if empty)
+                if (_komorebiMonitorRects.Count == 0 || (DateTime.UtcNow - _lastMonitorInfoFetch).TotalSeconds > 15)
+                {
+                    var psi = new ProcessStartInfo("komorebic", "monitor-information");
+                    psi.UseShellExecute = false;
+                    psi.CreateNoWindow = true;
+                    psi.RedirectStandardOutput = true;
+                    using (var proc = Process.Start(psi))
+                    {
+                        if (proc != null)
+                        {
+                            string json = proc.StandardOutput.ReadToEnd();
+                            proc.WaitForExit(300);
+                            var matches = Regex.Matches(json, "\"size\"\\s*:\\s*\\{\\s*\"left\"\\s*:\\s*(-?\\d+)\\s*,\\s*\"top\"\\s*:\\s*(-?\\d+)\\s*,\\s*\"right\"\\s*:\\s*(-?\\d+)\\s*,\\s*\"bottom\"\\s*:\\s*(-?\\d+)");
+                            if (matches.Count > 0)
+                            {
+                                _komorebiMonitorRects.Clear();
+                                foreach (Match m in matches)
+                                {
+                                    int l = int.Parse(m.Groups[1].Value);
+                                    int t = int.Parse(m.Groups[2].Value);
+                                    int r = int.Parse(m.Groups[3].Value);
+                                    int b = int.Parse(m.Groups[4].Value);
+                                    _komorebiMonitorRects.Add(new Int32Rect(l, t, Math.Max(1, r - l), Math.Max(1, b - t)));
+                                }
+                                _lastMonitorInfoFetch = DateTime.UtcNow;
+                            }
+                        }
+                    }
+                }
+
+                for (int i = 0; i < _komorebiMonitorRects.Count; i++)
+                {
+                    if (Math.Abs(_komorebiMonitorRects[i].X - physX) <= 16 &&
+                        Math.Abs(_komorebiMonitorRects[i].Y - physY) <= 16)
+                    {
+                        return i;
+                    }
+                }
+            }
+            catch { }
+            return -1;
+        }
+
+        public static void FocusMonitorWorkspace(int monitorIdx, int workspaceIdx)
+        {
+            try
+            {
+                string args = (monitorIdx >= 0)
+                    ? ("focus-monitor-workspace " + monitorIdx + " " + workspaceIdx)
+                    : ("focus-workspace " + workspaceIdx);
+                var psi = new ProcessStartInfo("komorebic", args);
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                var proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    proc.WaitForExit(400);
+                }
+            }
+            catch { }
+        }
+
         public static void FocusWorkspace(int index)
         {
             try
@@ -1214,8 +1285,8 @@ namespace NiriWorkspaceAnimator
             if (fromIdx == toIdx)
             {
                 _isSliding = false;
-                if (syncCursorMon) KomorebiHelper.FocusMonitorAtCursor();
-                KomorebiHelper.FocusWorkspace(toIdx);
+                int monIdx0 = KomorebiHelper.ResolveMonitorIndex(_physX, _physY);
+                KomorebiHelper.FocusMonitorWorkspace(monIdx0, toIdx);
                 return;
             }
 
@@ -1257,13 +1328,14 @@ namespace NiriWorkspaceAnimator
             // Show immediately (NO WDA_EXCLUDEFROMCAPTURE toggle -> zero DWM stall or flicker!)
             _slideWindow.Show();
 
-            // 3. Switch Komorebi workspace ONLY on the focused monitor in parallel WHILE the 180Hz slide is moving!
+            // 3. Switch Komorebi workspace ONLY on the exact target monitor in parallel WHILE the 180Hz slide is moving!
             SetWorkspaceForMonitor(mon, toIdx);
+            int targetPhysX = _physX, targetPhysY = _physY;
             ThreadPool.QueueUserWorkItem(delegate(object state)
             {
-                if (syncCursorMon) KomorebiHelper.FocusMonitorAtCursor();
+                int monIdx = KomorebiHelper.ResolveMonitorIndex(targetPhysX, targetPhysY);
                 NativeWin32.SyncGamesForWorkspaceSwitch(mon, fromIdx, toIdx);
-                KomorebiHelper.FocusWorkspace(toIdx);
+                KomorebiHelper.FocusMonitorWorkspace(monIdx, toIdx);
             });
 
             // 4. Drive motion immediately on every DWM VSync tick via Stopwatch (0ms pre-animation pause!)
@@ -1510,9 +1582,9 @@ namespace NiriWorkspaceAnimator
 
             if (switched)
             {
-                if (_activeUsedCursor) KomorebiHelper.FocusMonitorAtCursor();
+                int monIdx = KomorebiHelper.ResolveMonitorIndex(_physX, _physY);
                 NativeWin32.SyncGamesForWorkspaceSwitch(_activeMonitor, _currentWorkspace, targetIdx);
-                KomorebiHelper.FocusWorkspace(targetIdx);
+                KomorebiHelper.FocusMonitorWorkspace(monIdx, targetIdx);
                 SetWorkspaceForMonitor(_activeMonitor, targetIdx);
             }
 
