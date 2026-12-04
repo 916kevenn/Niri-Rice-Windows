@@ -256,15 +256,11 @@ namespace ExplorerStyler
 
             try
             {
-                // Only hide the primary monitor's taskbar (leave secondary monitor taskbar untouched!)
                 apply(FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Shell_TrayWnd", null));
-                if (visible)
+                IntPtr secondary = IntPtr.Zero;
+                while ((secondary = FindWindowEx(IntPtr.Zero, secondary, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
                 {
-                    IntPtr secondary = IntPtr.Zero;
-                    while ((secondary = FindWindowEx(IntPtr.Zero, secondary, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
-                    {
-                        apply(secondary);
-                    }
+                    apply(secondary);
                 }
             }
             catch { }

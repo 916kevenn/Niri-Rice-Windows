@@ -425,6 +425,72 @@ namespace WallpaperSelector
             return null;
         }
 
+        [ComImport, Guid("C2CF3110-460E-4FC1-B9D0-8A1C0C9CC4BD")]
+        private class DesktopWallpaperClass { }
+
+        [ComImport, Guid("B92B56A9-8B55-4E14-9A89-0199BBB6F93B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IDesktopWallpaper
+        {
+            [PreserveSig] int SetWallpaper([MarshalAs(UnmanagedType.LPWStr)] string monitorID, [MarshalAs(UnmanagedType.LPWStr)] string wallpaper);
+            [PreserveSig] int GetWallpaper([MarshalAs(UnmanagedType.LPWStr)] string monitorID, [MarshalAs(UnmanagedType.LPWStr)] out string wallpaper);
+            [PreserveSig] int GetMonitorDevicePathAt(uint monitorIndex, [MarshalAs(UnmanagedType.LPWStr)] out string monitorID);
+            [PreserveSig] int GetMonitorDevicePathCount(out uint count);
+            [PreserveSig] int GetMonitorRECT([MarshalAs(UnmanagedType.LPWStr)] string monitorID, out RECT displayRect);
+            [PreserveSig] int SetBackgroundColor(uint color);
+            [PreserveSig] int GetBackgroundColor(out uint color);
+            [PreserveSig] int SetPosition(int position);
+            [PreserveSig] int GetPosition(out int position);
+        }
+
+        public static bool ResolveDesktopMonitor(Int32Rect targetRect, out string monitorId, out int monitorIndex)
+        {
+            monitorId = null;
+            monitorIndex = -1;
+            try
+            {
+                var dw = (IDesktopWallpaper)(new DesktopWallpaperClass());
+                uint count;
+                if (dw.GetMonitorDevicePathCount(out count) != 0 || count == 0) return false;
+
+                for (uint i = 0; i < count; i++)
+                {
+                    string id;
+                    if (dw.GetMonitorDevicePathAt(i, out id) != 0 || string.IsNullOrEmpty(id)) continue;
+                    RECT r;
+                    if (dw.GetMonitorRECT(id, out r) != 0) continue;
+                    if (Math.Abs(r.Left - targetRect.X) <= 16 && Math.Abs(r.Top - targetRect.Y) <= 16)
+                    {
+                        monitorId = id;
+                        monitorIndex = (int)i;
+                        return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        public static void SetWallpaperForMonitor(string imagePath, Int32Rect targetRect)
+        {
+            try
+            {
+                string monId;
+                int monIdx;
+                if (ResolveDesktopMonitor(targetRect, out monId, out monIdx) && !string.IsNullOrEmpty(monId))
+                {
+                    var dw = (IDesktopWallpaper)(new DesktopWallpaperClass());
+                    int curPos;
+                    if (dw.GetPosition(out curPos) != 0 || curPos != 4)
+                    {
+                        dw.SetPosition(4); // DWPOS_FILL (only call if not already Fill to avoid blinking other monitors!)
+                    }
+                    if (dw.SetWallpaper(monId, imagePath) == 0) return;
+                }
+            }
+            catch { }
+            SetWallpaper(imagePath);
+        }
+
         public static void SetWallpaper(string imagePath)
         {
             try
@@ -671,7 +737,7 @@ namespace WallpaperSelector
             catch { return raw; }
         }
 
-        public static bool ApplyWallpaperEngine(string projectJsonPath)
+        public static bool ApplyWallpaperEngine(string projectJsonPath, int monitorIndex)
         {
             string exe = FindWallpaperEngineExe();
             if (string.IsNullOrEmpty(exe) || string.IsNullOrEmpty(projectJsonPath) || !File.Exists(projectJsonPath))
@@ -679,10 +745,11 @@ namespace WallpaperSelector
 
             try
             {
+                string monArg = (monitorIndex >= 0) ? (" -monitor " + monitorIndex) : "";
                 var psi = new ProcessStartInfo
                 {
                     FileName = exe,
-                    Arguments = "-control openWallpaper -file \"" + projectJsonPath + "\"",
+                    Arguments = "-control openWallpaper -file \"" + projectJsonPath + "\"" + monArg,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
@@ -1178,7 +1245,7 @@ namespace WallpaperSelector
             catch { }
         }
 
-        public static void CloseWallpaperEngineIfRunning()
+        public static void CloseWallpaperEngineIfRunning(int monitorIndex)
         {
             bool running = false;
             try
@@ -1198,10 +1265,11 @@ namespace WallpaperSelector
 
             try
             {
+                string monArg = (monitorIndex >= 0) ? (" -monitor " + monitorIndex) : "";
                 var psi = new ProcessStartInfo
                 {
                     FileName = exe,
-                    Arguments = "-control closeWallpaper",
+                    Arguments = "-control closeWallpaper" + monArg,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
@@ -1355,6 +1423,9 @@ namespace WallpaperSelector
             }
         }
 
+        private readonly HashSet<int> _liveMonitors = new HashSet<int>();
+        private Int32Rect _activePhysMon = new Int32Rect(0, 0, 1920, 1080);
+
         private void ShowSelector()
         {
             if (_isOpen || _isTransitioning) return;
@@ -1368,6 +1439,7 @@ namespace WallpaperSelector
 
             // Cover whichever monitor the cursor is on (multi-monitor aware, 1px shy of bottom so YASB stays visible)
             Int32Rect physMon = NativeWallpaper.GetCursorMonitorPhysicalRect();
+            _activePhysMon = physMon;
             double dpiX = 1.0, dpiY = 1.0;
             var src = PresentationSource.FromVisual(this);
             if (src != null && src.CompositionTarget != null)
@@ -2295,32 +2367,43 @@ namespace WallpaperSelector
                 }
                 catch { }
 
+                Int32Rect targetMon = _activePhysMon;
+                string targetMonId;
+                int targetMonIdx;
+                NativeWallpaper.ResolveDesktopMonitor(targetMon, out targetMonId, out targetMonIdx);
+
+                bool isPrimaryMon = (targetMon.X == 0 && targetMon.Y == 0);
+
                 if (fullImg == null)
                 {
-                    if (isLive) WallpaperEngineBridge.ApplyWallpaperEngine(projectJson);
+                    if (isLive)
+                    {
+                        _liveMonitors.Add(targetMonIdx);
+                        WallpaperEngineBridge.ApplyWallpaperEngine(projectJson, targetMonIdx);
+                    }
                     else
                     {
-                        WallpaperEngineBridge.CloseWallpaperEngineIfRunning();
-                        NativeWallpaper.SetWallpaper(previewPath);
+                        if (_liveMonitors.Remove(targetMonIdx)) WallpaperEngineBridge.CloseWallpaperEngineIfRunning(targetMonIdx);
+                        NativeWallpaper.SetWallpaperForMonitor(previewPath, targetMon);
                     }
                     Dispatcher.BeginInvoke(new Action(HideSelector));
                     return;
                 }
 
-                // Apply real desktop wallpaper (or Wallpaper Engine scene) in background while GPU crossfade runs
+                // Apply real desktop wallpaper (or Wallpaper Engine scene) strictly on the active monitor
                 bool wpDone = false;
                 ThreadPool.QueueUserWorkItem(delegate(object st2)
                 {
                     if (isLive)
                     {
-                        WallpaperEngineBridge.ApplyWallpaperEngine(projectJson);
-                        // Brief pause so Wallpaper Engine swaps its WorkerW scene cleanly under our crossfade
+                        _liveMonitors.Add(targetMonIdx);
+                        WallpaperEngineBridge.ApplyWallpaperEngine(projectJson, targetMonIdx);
                         Thread.Sleep(220);
                     }
                     else
                     {
-                        WallpaperEngineBridge.CloseWallpaperEngineIfRunning();
-                        NativeWallpaper.SetWallpaper(previewPath);
+                        if (_liveMonitors.Remove(targetMonIdx)) WallpaperEngineBridge.CloseWallpaperEngineIfRunning(targetMonIdx);
+                        NativeWallpaper.SetWallpaperForMonitor(previewPath, targetMon);
                     }
                     wpDone = true;
                 });
@@ -2347,30 +2430,34 @@ namespace WallpaperSelector
 
                         alphaAnim.Completed += (s, e) =>
                         {
-                            // Apply dynamic color theme AFTER the 120fps transition completes (zero contention!)
-                            BitmapImage themeImg = fullImg;
-                            string themeWpPath = previewPath;
-                            string liveProjJson = projectJson;
-                            bool captureLiveHd = isLive;
-                            DateTime startedUtc = DateTime.UtcNow;
-
-                            ThreadPool.QueueUserWorkItem(delegate(object st3)
+                            // Apply dynamic color theme only when changing Primary Monitor wallpaper
+                            // (prevents ImmersiveColorSet + Komorebi reload from blinking the other monitor)
+                            if (isPrimaryMon)
                             {
-                                try { DynamicThemeEngine.ApplyFromWallpaper(themeImg, themeWpPath); } catch { }
-                                if (captureLiveHd)
+                                BitmapImage themeImg = fullImg;
+                                string themeWpPath = previewPath;
+                                string liveProjJson = projectJson;
+                                bool captureLiveHd = isLive;
+                                DateTime startedUtc = DateTime.UtcNow;
+
+                                ThreadPool.QueueUserWorkItem(delegate(object st3)
                                 {
-                                    try { WallpaperEngineBridge.SyncVideoToStartPage(liveProjJson); } catch { }
-                                    try
+                                    try { DynamicThemeEngine.ApplyFromWallpaper(themeImg, themeWpPath); } catch { }
+                                    if (captureLiveHd)
                                     {
-                                        BitmapSource hdImg = WallpaperEngineBridge.ExtractHighResImage(liveProjJson, startedUtc);
-                                        if (hdImg != null)
+                                        try { WallpaperEngineBridge.SyncVideoToStartPage(liveProjJson); } catch { }
+                                        try
                                         {
-                                            WallpaperEngineBridge.SaveCrispFrameToRice(hdImg);
+                                            BitmapSource hdImg = WallpaperEngineBridge.ExtractHighResImage(liveProjJson, startedUtc);
+                                            if (hdImg != null)
+                                            {
+                                                WallpaperEngineBridge.SaveCrispFrameToRice(hdImg);
+                                            }
                                         }
+                                        catch { }
                                     }
-                                    catch { }
-                                }
-                            });
+                                });
+                            }
 
                             var waitTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
                             int ticks = 0;

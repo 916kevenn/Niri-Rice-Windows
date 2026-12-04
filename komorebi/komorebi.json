@@ -5,7 +5,7 @@
     "default_workspace_padding":  12,
     "default_container_padding":  10,
     "border":  true,
-    "border_width":  2,
+    "border_width":  3,
     "border_offset":  -1,
     "border_style":  "Rounded",
     "border_colours":  {
@@ -277,13 +277,42 @@
                                                 "name":  "6",
                                                 "layout":  "Columns"
                                             }
-                                        ],
-                         "work_area_offset":  {
-                                                  "left":  0,
-                                                  "top":  44,
-                                                  "right":  0,
-                                                  "bottom":  44
-                                              }
+                                        ]
+                     },
+                     {
+                         "workspaces":  [
+                                            {
+                                                "name":  "1",
+                                                "layout":  "Columns"
+                                            },
+                                            {
+                                                "name":  "2",
+                                                "layout":  "Columns"
+                                            },
+                                            {
+                                                "name":  "3",
+                                                "layout":  "BSP"
+                                            },
+                                            {
+                                                "name":  "4",
+                                                "layout":  "UltrawideVerticalStack"
+                                            },
+                                            {
+                                                "name":  "5",
+                                                "layout":  "Columns"
+                                            },
+                                            {
+                                                "name":  "6",
+                                                "layout":  "Columns"
+                                            }
+                                        ]
                      }
-                 ]
+                 ],
+    "global_work_area_offset":  {
+                                    "left":  0,
+                                    "top":  44,
+                                    "right":  0,
+                                    "bottom":  44
+                                },
+    "mouse_follows_focus":  true
 }
