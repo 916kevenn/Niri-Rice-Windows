@@ -31,12 +31,6 @@
                                   "background":  "#181622"
                               }
                  },
-    "global_work_area_offset":  {
-                                    "left":  0,
-                                    "top":  44,
-                                    "right":  0,
-                                    "bottom":  44
-                                },
     "ignore_rules":  [
                          {
                              "kind":  "Exe",
@@ -283,35 +277,13 @@
                                                 "name":  "6",
                                                 "layout":  "Columns"
                                             }
-                                        ]
-                     },
-                     {
-                         "workspaces":  [
-                                            {
-                                                "name":  "1",
-                                                "layout":  "Columns"
-                                            },
-                                            {
-                                                "name":  "2",
-                                                "layout":  "Columns"
-                                            },
-                                            {
-                                                "name":  "3",
-                                                "layout":  "BSP"
-                                            },
-                                            {
-                                                "name":  "4",
-                                                "layout":  "UltrawideVerticalStack"
-                                            },
-                                            {
-                                                "name":  "5",
-                                                "layout":  "Columns"
-                                            },
-                                            {
-                                                "name":  "6",
-                                                "layout":  "Columns"
-                                            }
-                                        ]
+                                        ],
+                         "work_area_offset":  {
+                                                  "left":  0,
+                                                  "top":  44,
+                                                  "right":  0,
+                                                  "bottom":  44
+                                              }
                      }
                  ]
 }

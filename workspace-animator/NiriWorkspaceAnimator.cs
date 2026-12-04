@@ -282,55 +282,9 @@ namespace NiriWorkspaceAnimator
 
         public static Int32Rect GetActiveMonitorInfo(out IntPtr hMonOut, out bool usedCursorFallback)
         {
-            hMonOut = IntPtr.Zero;
+            // Strictly target the Primary Monitor so secondary monitors stay completely untouched & glitch-free
             usedCursorFallback = false;
-            try
-            {
-                // Prefer the FOCUSED application window's monitor so switching workspaces while focused
-                // on Monitor 1 ALWAYS switches Monitor 1 (even if mouse rests on Monitor 2).
-                IntPtr fg = GetForegroundWindow();
-                if (fg != IntPtr.Zero)
-                {
-                    var sb = new StringBuilder(64);
-                    string cls = (GetClassName(fg, sb, sb.Capacity) > 0) ? sb.ToString() : "";
-                    bool isDesktopOrShell =
-                        string.Equals(cls, "Progman", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(cls, "WorkerW", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(cls, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(cls, "Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase);
-
-                    if (!isDesktopOrShell)
-                    {
-                        hMonOut = MonitorFromWindow(fg, 2);
-                    }
-                }
-
-                // If desktop / taskbar is focused, use the monitor under the mouse cursor
-                if (hMonOut == IntPtr.Zero)
-                {
-                    usedCursorFallback = true;
-                    POINT pt;
-                    if (GetCursorPos(out pt))
-                    {
-                        hMonOut = MonitorFromPoint(pt, 2);
-                    }
-                }
-
-                if (hMonOut != IntPtr.Zero)
-                {
-                    MONITORINFO mi = new MONITORINFO();
-                    mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
-                    if (GetMonitorInfo(hMonOut, ref mi))
-                    {
-                        return new Int32Rect(
-                            mi.rcMonitor.Left,
-                            mi.rcMonitor.Top,
-                            mi.rcMonitor.Right - mi.rcMonitor.Left,
-                            mi.rcMonitor.Bottom - mi.rcMonitor.Top);
-                    }
-                }
-            }
-            catch { }
+            hMonOut = MonitorFromPoint(new POINT { X = 0, Y = 0 }, 2);
             return new Int32Rect(0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         }
 

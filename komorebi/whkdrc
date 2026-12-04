@@ -68,15 +68,15 @@ win + w                 : "%USERPROFILE%\.config\noctalia\NiriWorkspaceAnimator.
 win + shift + w         : "%USERPROFILE%\.config\noctalia\WallpaperSelector.exe"
 win + ctrl + w          : powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%USERPROFILE%\.config\noctalia\random-konachan-wall.ps1"
 
-# Multi-monitor focus & move window across monitors (ABNT2 & US safe, zero Windows conflicts)
+# Multi-monitor focus & move window across monitors (avoids Ctrl+Alt+Arrows graphics driver hijack)
 alt + shift + left      : komorebic cycle-monitor previous
 alt + shift + right     : komorebic cycle-monitor next
 alt + shift + h         : komorebic cycle-monitor previous
 alt + shift + l         : komorebic cycle-monitor next
-alt + ctrl + left       : komorebic cycle-move-to-monitor previous
-alt + ctrl + right      : komorebic cycle-move-to-monitor next
-alt + ctrl + h          : komorebic cycle-move-to-monitor previous
-alt + ctrl + l          : komorebic cycle-move-to-monitor next
+win + shift + m         : komorebic cycle-move-to-monitor next
+alt + shift + m         : komorebic cycle-move-to-monitor next
+win + shift + prior     : komorebic cycle-move-to-monitor previous
+win + shift + next      : komorebic cycle-move-to-monitor next
 
 # Move focused window to workspace 1-4
 
