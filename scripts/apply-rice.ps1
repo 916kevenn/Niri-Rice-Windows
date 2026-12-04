@@ -52,6 +52,8 @@ Write-Host "[OK] YASB floating pill bar config & stylesheet applied." -Foregroun
 # 3. Noctalia Control Center & Niri Workspace Animator (build native exes into ~/.config/noctalia)
 $noctaliaDir = Join-Path $env:USERPROFILE ".config\noctalia"
 if (-not (Test-Path $noctaliaDir)) { New-Item -ItemType Directory -Path $noctaliaDir -Force | Out-Null }
+# Record where this repo lives so the apps can sync start page / configs on ANY PC (no hardcoded paths)
+[System.IO.File]::WriteAllText((Join-Path $noctaliaDir "repo-path.txt"), $RepoRoot, (New-Object System.Text.UTF8Encoding($false)))
 & (Join-Path $RepoRoot "noctalia-panel\build-panel.ps1") -OutDir $noctaliaDir
 Copy-Item (Join-Path $RepoRoot "noctalia-panel\toggle-panel.vbs") (Join-Path $noctaliaDir "toggle-panel.vbs") -Force
 Write-Host "[OK] Noctalia Control Center compiled to $noctaliaDir\NoctaliaPanel.exe" -ForegroundColor Green
@@ -114,6 +116,7 @@ try {
     }
 } catch {}
 Write-Host "[OK] Browser Dynamic Start Page deployed to $startPageDir\index.html" -ForegroundColor Green
+Write-Host "     -> In your browser (chrome://extensions > Load unpacked) select: $startPageDir" -ForegroundColor Yellow
 
 # 4. Windows Terminal (merge Noctalia scheme + Noctalia Frosted profile safely)
 $wtCandidates = @(

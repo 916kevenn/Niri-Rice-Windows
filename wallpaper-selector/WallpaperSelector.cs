@@ -21,6 +21,49 @@ using Microsoft.Win32;
 
 namespace WallpaperSelector
 {
+    internal static class RiceRepo
+    {
+        private static string _root;
+        public static string NoctaliaDir()
+        {
+            return System.IO.Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), ".config", "noctalia");
+        }
+        public static string Root()
+        {
+            if (_root != null) return _root;
+            _root = "";
+            try
+            {
+                string f = System.IO.Path.Combine(NoctaliaDir(), "repo-path.txt");
+                if (System.IO.File.Exists(f))
+                {
+                    string p = System.IO.File.ReadAllText(f).Trim().TrimStart('\uFEFF');
+                    if (System.IO.Directory.Exists(p)) _root = p;
+                }
+            }
+            catch { }
+            return _root;
+        }
+        // Returns repo sub-path, or the ~/.config/noctalia equivalent when the repo location is unknown
+        public static string Sub(string name)
+        {
+            string r = Root();
+            return string.IsNullOrEmpty(r) ? System.IO.Path.Combine(NoctaliaDir(), name) : System.IO.Path.Combine(r, name);
+        }
+        public static string WallpapersDir()
+        {
+            string r = Root();
+            if (!string.IsNullOrEmpty(r))
+            {
+                string d = System.IO.Path.Combine(r, "wallpaper-selector");
+                if (System.IO.Directory.Exists(d)) return d;
+            }
+            return System.IO.Path.Combine(NoctaliaDir(), "wallpapers");
+        }
+    }
+}
+namespace WallpaperSelector
+{
     public class Program
     {
         private const string PipeName = "NoctaliaWallpaperSelector_Pipe_v1";
@@ -278,6 +321,51 @@ namespace WallpaperSelector
             }
             catch { }
             return found;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct POINT { public int X; public int Y; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MONITORINFO
+        {
+            public int cbSize;
+            public RECT rcMonitor;
+            public RECT rcWork;
+            public uint dwFlags;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out POINT lpPoint);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+        public static Int32Rect GetCursorMonitorPhysicalRect()
+        {
+            try
+            {
+                POINT pt;
+                if (GetCursorPos(out pt))
+                {
+                    IntPtr hMon = MonitorFromPoint(pt, 2);
+                    MONITORINFO mi = new MONITORINFO();
+                    mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+                    if (hMon != IntPtr.Zero && GetMonitorInfo(hMon, ref mi))
+                    {
+                        return new Int32Rect(
+                            mi.rcMonitor.Left,
+                            mi.rcMonitor.Top,
+                            mi.rcMonitor.Right - mi.rcMonitor.Left,
+                            mi.rcMonitor.Bottom - mi.rcMonitor.Top);
+                    }
+                }
+            }
+            catch { }
+            return new Int32Rect(0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
         }
 
         [DllImport("kernel32.dll")]
@@ -1000,7 +1088,7 @@ namespace WallpaperSelector
                 string[] startDirs = new string[]
                 {
                     System.IO.Path.Combine(userProfile, ".config", "noctalia", "startpage"),
-                    @"D:\.gemini\antigravity\scratch\niri-noctalia-win\startpage"
+                    RiceRepo.Sub("startpage")
                 };
 
                 long ts = DateTime.UtcNow.Ticks;
@@ -1067,7 +1155,7 @@ namespace WallpaperSelector
                 string[] startDirs = new string[]
                 {
                     System.IO.Path.Combine(noctaliaDir, "startpage"),
-                    @"D:\.gemini\antigravity\scratch\niri-noctalia-win\startpage"
+                    RiceRepo.Sub("startpage")
                 };
                 long ts = DateTime.UtcNow.Ticks;
                 foreach (string startDir in startDirs)
@@ -1198,7 +1286,7 @@ namespace WallpaperSelector
             Topmost = true;
             Background = new SolidColorBrush(Color.FromRgb(18, 17, 26));
 
-            _noctaliaWallpapersDir = @"D:\.gemini\antigravity\scratch\niri-noctalia-win\wallpaper-selector";
+            _noctaliaWallpapersDir = RiceRepo.WallpapersDir();
             if (!Directory.Exists(_noctaliaWallpapersDir))
             {
                 try { Directory.CreateDirectory(_noctaliaWallpapersDir); } catch { }
@@ -1278,19 +1366,23 @@ namespace WallpaperSelector
                 PredecodeThumbnailsAsync();
             }
 
-            // Cover full screen from y=0 (1px shy of bottom edge so YASB's hide_on_fullscreen
-            // never triggers, while Topmost=false keeps the floating YASB pills cleanly ON TOP
-            // with zero horizontal division line at the top).
-            double fullW = SystemParameters.PrimaryScreenWidth;
-            double fullH = SystemParameters.PrimaryScreenHeight;
-            Left = 0;
-            Top = 0;
+            // Cover whichever monitor the cursor is on (multi-monitor aware, 1px shy of bottom so YASB stays visible)
+            Int32Rect physMon = NativeWallpaper.GetCursorMonitorPhysicalRect();
+            double dpiX = 1.0, dpiY = 1.0;
+            var src = PresentationSource.FromVisual(this);
+            if (src != null && src.CompositionTarget != null)
+            {
+                dpiX = src.CompositionTarget.TransformToDevice.M11;
+                dpiY = src.CompositionTarget.TransformToDevice.M22;
+            }
+            double fullW = physMon.Width / dpiX;
+            double fullH = physMon.Height / dpiY;
+            Left = physMon.X / dpiX;
+            Top = physMon.Y / dpiY;
             Width = fullW;
             Height = Math.Max(200.0, fullH - 1.0);
 
-            int physW = NativeWallpaper.GetSystemMetrics(NativeWallpaper.SM_CXSCREEN);
-            int physH = NativeWallpaper.GetSystemMetrics(NativeWallpaper.SM_CYSCREEN);
-            _bgDesktopImage.Source = NativeWallpaper.CaptureRegion(0, 0, physW, Math.Max(1, physH - 1));
+            _bgDesktopImage.Source = NativeWallpaper.CaptureRegion(physMon.X, physMon.Y, physMon.Width, Math.Max(1, physMon.Height - 1));
 
             _transitionImage.Width = fullW;
             _transitionImage.Height = fullH;
@@ -2555,7 +2647,7 @@ namespace WallpaperSelector
                 string[] startDirs = new[]
                 {
                     System.IO.Path.Combine(userProfile, ".config", "noctalia", "startpage"),
-                    @"D:\.gemini\antigravity\scratch\niri-noctalia-win\startpage"
+                    RiceRepo.Sub("startpage")
                 };
 
                 string curWp = (!string.IsNullOrEmpty(wallpaperPath) && File.Exists(wallpaperPath))

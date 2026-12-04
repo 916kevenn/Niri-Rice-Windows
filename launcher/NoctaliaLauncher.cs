@@ -474,6 +474,55 @@ namespace NoctaliaLauncher
             else ShowLauncher();
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MONITORINFO
+        {
+            public int cbSize;
+            public RECT rcMonitor;
+            public RECT rcWork;
+            public uint dwFlags;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out POINT lpPoint);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+        private Rect GetCursorMonitorDipRect()
+        {
+            try
+            {
+                POINT pt;
+                if (GetCursorPos(out pt))
+                {
+                    IntPtr hMon = MonitorFromPoint(pt, 2);
+                    MONITORINFO mi = new MONITORINFO();
+                    mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+                    if (hMon != IntPtr.Zero && GetMonitorInfo(hMon, ref mi))
+                    {
+                        double dpiX = 1.0, dpiY = 1.0;
+                        var src = PresentationSource.FromVisual(this);
+                        if (src != null && src.CompositionTarget != null)
+                        {
+                            dpiX = src.CompositionTarget.TransformToDevice.M11;
+                            dpiY = src.CompositionTarget.TransformToDevice.M22;
+                        }
+                        return new Rect(
+                            mi.rcMonitor.Left / dpiX,
+                            mi.rcMonitor.Top / dpiY,
+                            (mi.rcMonitor.Right - mi.rcMonitor.Left) / dpiX,
+                            (mi.rcMonitor.Bottom - mi.rcMonitor.Top) / dpiY);
+                    }
+                }
+            }
+            catch { }
+            return new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+        }
+
         private void ShowLauncher()
         {
             LoadDynamicTheme();
@@ -496,11 +545,10 @@ namespace NoctaliaLauncher
             _selectedIndex = 0;
             UpdateResults("");
 
-            // Dead-center on screen (matching Rofi launcher)
-            double screenW = SystemParameters.PrimaryScreenWidth;
-            double screenH = SystemParameters.PrimaryScreenHeight;
-            Left = Math.Round((screenW - Width) * 0.5);
-            Top = Math.Round((screenH - Height) * 0.5);
+            // Dead-center on whichever monitor the cursor is on (multi-monitor aware!)
+            Rect mon = GetCursorMonitorDipRect();
+            Left = Math.Round(mon.Left + (mon.Width - Width) * 0.5);
+            Top = Math.Round(mon.Top + (mon.Height - Height) * 0.5);
 
             _openedAt = DateTime.UtcNow;
             _isOpen = true;

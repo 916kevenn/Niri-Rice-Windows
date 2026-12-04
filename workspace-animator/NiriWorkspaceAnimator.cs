@@ -253,6 +253,93 @@ namespace NiriWorkspaceAnimator
         [DllImport("user32.dll")]
         public static extern bool SetForegroundWindow(IntPtr hWnd);
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct POINT { public int X; public int Y; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MONITORINFO
+        {
+            public int cbSize;
+            public RECT rcMonitor;
+            public RECT rcWork;
+            public uint dwFlags;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out POINT lpPoint);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+        public static Int32Rect GetActiveMonitorInfo(out IntPtr hMonOut, out bool usedCursorFallback)
+        {
+            hMonOut = IntPtr.Zero;
+            usedCursorFallback = false;
+            try
+            {
+                // Prefer the FOCUSED application window's monitor so switching workspaces while focused
+                // on Monitor 1 ALWAYS switches Monitor 1 (even if mouse rests on Monitor 2).
+                IntPtr fg = GetForegroundWindow();
+                if (fg != IntPtr.Zero)
+                {
+                    var sb = new StringBuilder(64);
+                    string cls = (GetClassName(fg, sb, sb.Capacity) > 0) ? sb.ToString() : "";
+                    bool isDesktopOrShell =
+                        string.Equals(cls, "Progman", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(cls, "WorkerW", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(cls, "Shell_TrayWnd", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(cls, "Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase);
+
+                    if (!isDesktopOrShell)
+                    {
+                        hMonOut = MonitorFromWindow(fg, 2);
+                    }
+                }
+
+                // If desktop / taskbar is focused, use the monitor under the mouse cursor
+                if (hMonOut == IntPtr.Zero)
+                {
+                    usedCursorFallback = true;
+                    POINT pt;
+                    if (GetCursorPos(out pt))
+                    {
+                        hMonOut = MonitorFromPoint(pt, 2);
+                    }
+                }
+
+                if (hMonOut != IntPtr.Zero)
+                {
+                    MONITORINFO mi = new MONITORINFO();
+                    mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+                    if (GetMonitorInfo(hMonOut, ref mi))
+                    {
+                        return new Int32Rect(
+                            mi.rcMonitor.Left,
+                            mi.rcMonitor.Top,
+                            mi.rcMonitor.Right - mi.rcMonitor.Left,
+                            mi.rcMonitor.Bottom - mi.rcMonitor.Top);
+                    }
+                }
+            }
+            catch { }
+            return new Int32Rect(0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+        }
+
+        public static IntPtr GetWindowMonitor(IntPtr hwnd)
+        {
+            try { return MonitorFromWindow(hwnd, 2); }
+            catch { return IntPtr.Zero; }
+        }
+
         public const int SW_MINIMIZE = 6;
         public const int SW_RESTORE = 9;
 
@@ -322,24 +409,31 @@ namespace NiriWorkspaceAnimator
             return false;
         }
 
-        private static readonly System.Collections.Generic.Dictionary<IntPtr, int> _gameHomeWorkspace =
-            new System.Collections.Generic.Dictionary<IntPtr, int>();
-
-        public static void SyncGamesForWorkspaceSwitch(int fromIdx, int toIdx)
+        private struct GameHomeInfo
         {
-            // 1. Minimize any visible (non-minimized) game/launcher windows currently on fromIdx
+            public IntPtr Monitor;
+            public int Workspace;
+        }
+
+        private static readonly System.Collections.Generic.Dictionary<IntPtr, GameHomeInfo> _gameHomeWorkspace =
+            new System.Collections.Generic.Dictionary<IntPtr, GameHomeInfo>();
+
+        public static void SyncGamesForWorkspaceSwitch(IntPtr activeMonitor, int fromIdx, int toIdx)
+        {
+            // 1. Minimize visible game/launcher windows ONLY on the monitor whose workspace is switching
             EnumWindows(delegate(IntPtr hWnd, IntPtr lParam)
             {
                 if (!IsWindowVisible(hWnd) || IsIconic(hWnd)) return true;
+                if (activeMonitor != IntPtr.Zero && GetWindowMonitor(hWnd) != activeMonitor) return true;
                 if (IsGameOrLauncherWindow(hWnd))
                 {
-                    _gameHomeWorkspace[hWnd] = fromIdx;
+                    _gameHomeWorkspace[hWnd] = new GameHomeInfo { Monitor = activeMonitor, Workspace = fromIdx };
                     ShowWindow(hWnd, SW_MINIMIZE);
                 }
                 return true;
             }, IntPtr.Zero);
 
-            // 2. Restore any tracked game/launcher windows that belong to toIdx (and prune closed ones)
+            // 2. Restore tracked game/launcher windows belonging to (activeMonitor, toIdx)
             var toRemove = new System.Collections.Generic.List<IntPtr>();
             foreach (var kv in _gameHomeWorkspace)
             {
@@ -347,7 +441,8 @@ namespace NiriWorkspaceAnimator
                 {
                     toRemove.Add(kv.Key);
                 }
-                else if (kv.Value == toIdx && IsIconic(kv.Key))
+                else if ((activeMonitor == IntPtr.Zero || kv.Value.Monitor == activeMonitor) &&
+                         kv.Value.Workspace == toIdx && IsIconic(kv.Key))
                 {
                     ShowWindow(kv.Key, SW_RESTORE);
                 }
@@ -447,6 +542,19 @@ namespace NiriWorkspaceAnimator
 
     internal static class KomorebiHelper
     {
+        public static void FocusMonitorAtCursor()
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("komorebic", "focus-monitor-at-cursor");
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                var proc = Process.Start(psi);
+                if (proc != null) proc.WaitForExit(250);
+            }
+            catch { }
+        }
+
         public static void FocusWorkspace(int index)
         {
             try
@@ -559,9 +667,38 @@ namespace NiriWorkspaceAnimator
         };
 
         private readonly Dispatcher _dispatcher;
-        private readonly BitmapSource[] _workspaceCache = new BitmapSource[MaxWorkspaces];
+        // Independent per-monitor workspace index & snapshot cache (fixes 2-monitor isolation!)
+        private readonly System.Collections.Generic.Dictionary<IntPtr, BitmapSource[]> _monitorCaches =
+            new System.Collections.Generic.Dictionary<IntPtr, BitmapSource[]>();
+        private readonly System.Collections.Generic.Dictionary<IntPtr, int> _monitorWorkspaces =
+            new System.Collections.Generic.Dictionary<IntPtr, int>();
 
+        private IntPtr _activeMonitor = IntPtr.Zero;
+        private bool _activeUsedCursor = false;
         private int _currentWorkspace = 0;
+
+        private BitmapSource[] GetCacheForMonitor(IntPtr hMon)
+        {
+            BitmapSource[] arr;
+            if (!_monitorCaches.TryGetValue(hMon, out arr))
+            {
+                arr = new BitmapSource[MaxWorkspaces];
+                _monitorCaches[hMon] = arr;
+            }
+            return arr;
+        }
+
+        private int GetWorkspaceForMonitor(IntPtr hMon)
+        {
+            int ws;
+            return _monitorWorkspaces.TryGetValue(hMon, out ws) ? ws : 0;
+        }
+
+        private void SetWorkspaceForMonitor(IntPtr hMon, int ws)
+        {
+            _monitorWorkspaces[hMon] = ws;
+            _currentWorkspace = ws;
+        }
         private bool _isSliding = false;
         private EventHandler _activeSlideHandler = null;
         private bool _isOverviewOpen = false;
@@ -674,8 +811,11 @@ namespace NiriWorkspaceAnimator
                     bmp.EndInit();
                     bmp.Freeze();
 
-                    // Wallpaper changed -> invalidate stale workspace snapshots so old wallpaper never blinks!
-                    for (int i = 0; i < MaxWorkspaces; i++) _workspaceCache[i] = null;
+                    // Wallpaper changed -> invalidate stale workspace snapshots on all monitors!
+                    foreach (var kv in _monitorCaches)
+                    {
+                        for (int i = 0; i < MaxWorkspaces; i++) kv.Value[i] = null;
+                    }
 
                     _cachedWpPath = wpPath;
                     _cachedWpMtime = mtime;
@@ -689,17 +829,43 @@ namespace NiriWorkspaceAnimator
             }
         }
 
+        private double _monLeftDip = 0.0;
+        private double _monTopDip = 0.0;
+        private int _physX = 0;
+        private int _physY = 0;
+
         private void RefreshScreenMetrics(Window refWin)
         {
-            _physWidth = NativeWin32.GetSystemMetrics(NativeWin32.SM_CXSCREEN);
-            int physHeight = NativeWin32.GetSystemMetrics(NativeWin32.SM_CYSCREEN);
+            IntPtr hMon;
+            bool usedCursor;
+            Int32Rect mon = NativeWin32.GetActiveMonitorInfo(out hMon, out usedCursor);
+            _activeMonitor = hMon;
+            _activeUsedCursor = usedCursor;
+            _currentWorkspace = GetWorkspaceForMonitor(hMon);
+            _physX = mon.X;
+            _physY = mon.Y;
+            _physWidth = mon.Width;
+            int physHeight = mon.Height;
 
-            // Use WPF DIPs directly (1px shy of full height so YASB's hide_on_fullscreen never triggers)
-            _fullWidthDip = SystemParameters.PrimaryScreenWidth;
-            double screenHeightDip = SystemParameters.PrimaryScreenHeight;
+            double dpiX = 1.0, dpiY = 1.0;
+            var src = (refWin != null) ? PresentationSource.FromVisual(refWin) : null;
+            if (src != null && src.CompositionTarget != null)
+            {
+                dpiX = src.CompositionTarget.TransformToDevice.M11;
+                dpiY = src.CompositionTarget.TransformToDevice.M22;
+            }
+            else if (SystemParameters.PrimaryScreenHeight > 0)
+            {
+                dpiX = NativeWin32.GetSystemMetrics(NativeWin32.SM_CXSCREEN) / SystemParameters.PrimaryScreenWidth;
+                dpiY = NativeWin32.GetSystemMetrics(NativeWin32.SM_CYSCREEN) / SystemParameters.PrimaryScreenHeight;
+            }
+
+            _monLeftDip = _physX / dpiX;
+            _monTopDip = _physY / dpiY;
+            _fullWidthDip = _physWidth / dpiX;
+            double screenHeightDip = physHeight / dpiY;
             _fullHeightDip = Math.Max(200.0, screenHeightDip - 1.0);
 
-            double dpiY = (screenHeightDip > 0) ? (physHeight / screenHeightDip) : 1.0;
             _physTopBar = (int)Math.Round(TopBarOffsetDip * dpiY);
             _physWorkHeight = Math.Max(1, physHeight - _physTopBar - 1);
         }
@@ -976,7 +1142,9 @@ namespace NiriWorkspaceAnimator
 
             if (action == "next")
             {
-                int current = _currentWorkspace;
+                IntPtr hMon; bool uc;
+                NativeWin32.GetActiveMonitorInfo(out hMon, out uc);
+                int current = GetWorkspaceForMonitor(hMon);
                 int wsCount = GetActiveWorkspaceCount();
                 int target = (current + 1) % wsCount;
                 SwitchWorkspaceAnimated(current, target);
@@ -985,7 +1153,9 @@ namespace NiriWorkspaceAnimator
 
             if (action == "prev")
             {
-                int current = _currentWorkspace;
+                IntPtr hMon; bool uc;
+                NativeWin32.GetActiveMonitorInfo(out hMon, out uc);
+                int current = GetWorkspaceForMonitor(hMon);
                 int wsCount = GetActiveWorkspaceCount();
                 int target = (current - 1 + wsCount) % wsCount;
                 SwitchWorkspaceAnimated(current, target);
@@ -1005,13 +1175,9 @@ namespace NiriWorkspaceAnimator
                         CloseOverview(true);
                         return;
                     }
-                    int current = _currentWorkspace;
-                    if (current == target)
-                    {
-                        // Double-check with Komorebi only if local state says we're already there
-                        // (e.g. if user previously switched via YASB bar click)
-                        current = ClampWorkspace(KomorebiHelper.QueryCurrentWorkspace(_currentWorkspace));
-                    }
+                    IntPtr hMon; bool uc;
+                    NativeWin32.GetActiveMonitorInfo(out hMon, out uc);
+                    int current = GetWorkspaceForMonitor(hMon);
                     SwitchWorkspaceAnimated(current, target);
                 }
             }
@@ -1040,18 +1206,30 @@ namespace NiriWorkspaceAnimator
 
             _isSliding = true;
             RefreshScreenMetrics(_slideWindow);
+            IntPtr mon = _activeMonitor;
+            bool syncCursorMon = _activeUsedCursor;
+            BitmapSource[] monCache = GetCacheForMonitor(mon);
+            fromIdx = GetWorkspaceForMonitor(mon);
 
-            // 1. Capture outgoing workspace work area strictly below YASB (y >= 48)
-            BitmapSource frameA = NativeWin32.CaptureRegion(0, _physTopBar, _physWidth, _physWorkHeight);
-            if (frameA != null)
+            if (fromIdx == toIdx)
             {
-                _workspaceCache[fromIdx] = frameA;
+                _isSliding = false;
+                if (syncCursorMon) KomorebiHelper.FocusMonitorAtCursor();
+                KomorebiHelper.FocusWorkspace(toIdx);
+                return;
             }
 
-            // 2. Position click-through overlay strictly below YASB (y = 48..bottom) -> zero top-bar glitches!
+            // 1. Capture outgoing workspace work area strictly below YASB on the active monitor
+            BitmapSource frameA = NativeWin32.CaptureRegion(_physX, _physY + _physTopBar, _physWidth, _physWorkHeight);
+            if (frameA != null)
+            {
+                monCache[fromIdx] = frameA;
+            }
+
+            // 2. Position click-through overlay strictly below YASB on the active monitor -> zero top-bar glitches!
             double slideHeightDip = Math.Max(200.0, _fullHeightDip - TopBarOffsetDip);
-            _slideWindow.Left = 0;
-            _slideWindow.Top = TopBarOffsetDip;
+            _slideWindow.Left = _monLeftDip;
+            _slideWindow.Top = _monTopDip + TopBarOffsetDip;
             _slideWindow.Width = _fullWidthDip;
             _slideWindow.Height = slideHeightDip;
 
@@ -1064,8 +1242,8 @@ namespace NiriWorkspaceAnimator
             _frameAWpImage.Source = wpImg;
             _frameBWpImage.Source = wpImg;
 
-            // Use cached incoming workspace immediately so animation starts at 0ms with ZERO pause!
-            BitmapSource cachedB = (toIdx >= 0 && toIdx < MaxWorkspaces) ? _workspaceCache[toIdx] : null;
+            // Use cached incoming workspace for THIS monitor immediately so animation starts at 0ms with ZERO pause!
+            BitmapSource cachedB = (toIdx >= 0 && toIdx < MaxWorkspaces) ? monCache[toIdx] : null;
             _frameAImage.Source = frameA;
             _frameBImage.Source = cachedB;
 
@@ -1079,11 +1257,12 @@ namespace NiriWorkspaceAnimator
             // Show immediately (NO WDA_EXCLUDEFROMCAPTURE toggle -> zero DWM stall or flicker!)
             _slideWindow.Show();
 
-            // 3. Switch Komorebi workspace in parallel WHILE the 180Hz slide is ALREADY moving!
-            _currentWorkspace = toIdx;
+            // 3. Switch Komorebi workspace ONLY on the focused monitor in parallel WHILE the 180Hz slide is moving!
+            SetWorkspaceForMonitor(mon, toIdx);
             ThreadPool.QueueUserWorkItem(delegate(object state)
             {
-                NativeWin32.SyncGamesForWorkspaceSwitch(fromIdx, toIdx);
+                if (syncCursorMon) KomorebiHelper.FocusMonitorAtCursor();
+                NativeWin32.SyncGamesForWorkspaceSwitch(mon, fromIdx, toIdx);
                 KomorebiHelper.FocusWorkspace(toIdx);
             });
 
@@ -1113,15 +1292,17 @@ namespace NiriWorkspaceAnimator
                     _frameBImage.Source = null;
                     _isSliding = false;
 
-                    // Refresh incoming workspace cache in background after reveal so next switch is crisp
+                    // Refresh incoming workspace cache for THIS monitor in background after reveal
                     int capturedTo = toIdx;
+                    IntPtr capturedMon = mon;
+                    int capX = _physX, capY = _physY + _physTopBar, capW = _physWidth, capH = _physWorkHeight;
                     ThreadPool.QueueUserWorkItem(delegate
                     {
                         Thread.Sleep(90);
-                        if (!_isSliding && _currentWorkspace == capturedTo)
+                        if (!_isSliding && GetWorkspaceForMonitor(capturedMon) == capturedTo)
                         {
-                            BitmapSource fresh = NativeWin32.CaptureRegion(0, _physTopBar, _physWidth, _physWorkHeight);
-                            if (fresh != null) _workspaceCache[capturedTo] = fresh;
+                            BitmapSource fresh = NativeWin32.CaptureRegion(capX, capY, capW, capH);
+                            if (fresh != null) GetCacheForMonitor(capturedMon)[capturedTo] = fresh;
                         }
                     });
                     return;
@@ -1171,11 +1352,17 @@ namespace NiriWorkspaceAnimator
 
             BitmapImage wpImg = GetWallpaperImage();
 
-            // Capture live current workspace
-            BitmapSource live = NativeWin32.CaptureRegion(0, _physTopBar, _physWidth, _physWorkHeight);
+            // Capture live current workspace on the active monitor
+            _overviewWindow.Left = _monLeftDip;
+            _overviewWindow.Top = _monTopDip;
+            _overviewWindow.Width = _fullWidthDip;
+            _overviewWindow.Height = _fullHeightDip;
+
+            BitmapSource[] overviewCache = GetCacheForMonitor(_activeMonitor);
+            BitmapSource live = NativeWin32.CaptureRegion(_physX, _physY + _physTopBar, _physWidth, _physWorkHeight);
             if (live != null)
             {
-                _workspaceCache[_currentWorkspace] = live;
+                overviewCache[_currentWorkspace] = live;
             }
 
             double cardW = GetCardWidth();
@@ -1200,9 +1387,9 @@ namespace NiriWorkspaceAnimator
                 _overviewCardWpImages[i].Source = wpImg;
                 _overviewCardImages[i].Margin = new Thickness(0, scaledTopMargin, 0, 0);
 
-                if (_workspaceCache[i] != null)
+                if (overviewCache[i] != null)
                 {
-                    _overviewCardImages[i].Source = _workspaceCache[i];
+                    _overviewCardImages[i].Source = overviewCache[i];
                     _overviewCardPlaceholders[i].Visibility = Visibility.Collapsed;
                 }
                 else
@@ -1323,19 +1510,20 @@ namespace NiriWorkspaceAnimator
 
             if (switched)
             {
-                NativeWin32.SyncGamesForWorkspaceSwitch(_currentWorkspace, targetIdx);
+                if (_activeUsedCursor) KomorebiHelper.FocusMonitorAtCursor();
+                NativeWin32.SyncGamesForWorkspaceSwitch(_activeMonitor, _currentWorkspace, targetIdx);
                 KomorebiHelper.FocusWorkspace(targetIdx);
-                _currentWorkspace = targetIdx;
+                SetWorkspaceForMonitor(_activeMonitor, targetIdx);
             }
 
             Action runZoomIn = delegate()
             {
                 if (switched)
                 {
-                    BitmapSource fresh = NativeWin32.CaptureRegion(0, _physTopBar, _physWidth, _physWorkHeight);
+                    BitmapSource fresh = NativeWin32.CaptureRegion(_physX, _physY + _physTopBar, _physWidth, _physWorkHeight);
                     if (fresh != null)
                     {
-                        _workspaceCache[targetIdx] = fresh;
+                        GetCacheForMonitor(_activeMonitor)[targetIdx] = fresh;
                         _overviewCardImages[targetIdx].Source = fresh;
                         _overviewCardPlaceholders[targetIdx].Visibility = Visibility.Collapsed;
                     }

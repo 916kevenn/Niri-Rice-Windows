@@ -388,15 +388,65 @@ namespace NoctaliaPanel
             else ShowPanel();
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MONITORINFO
+        {
+            public int cbSize;
+            public RECT rcMonitor;
+            public RECT rcWork;
+            public uint dwFlags;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out POINT lpPoint);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+        private Rect GetCursorMonitorDipRect()
+        {
+            try
+            {
+                POINT pt;
+                if (GetCursorPos(out pt))
+                {
+                    IntPtr hMon = MonitorFromPoint(pt, 2);
+                    MONITORINFO mi = new MONITORINFO();
+                    mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+                    if (hMon != IntPtr.Zero && GetMonitorInfo(hMon, ref mi))
+                    {
+                        double dpiX = 1.0, dpiY = 1.0;
+                        var src = PresentationSource.FromVisual(this);
+                        if (src != null && src.CompositionTarget != null)
+                        {
+                            dpiX = src.CompositionTarget.TransformToDevice.M11;
+                            dpiY = src.CompositionTarget.TransformToDevice.M22;
+                        }
+                        return new Rect(
+                            mi.rcMonitor.Left / dpiX,
+                            mi.rcMonitor.Top / dpiY,
+                            (mi.rcMonitor.Right - mi.rcMonitor.Left) / dpiX,
+                            (mi.rcMonitor.Bottom - mi.rcMonitor.Top) / dpiY);
+                    }
+                }
+            }
+            catch { }
+            var wa = SystemParameters.WorkArea;
+            return new Rect(wa.Left, wa.Top, wa.Width, wa.Height);
+        }
+
         public void ShowPanel()
         {
             LoadDynamicTheme();
             if (_outerBorder != null && _islandBgBrush != null) _outerBorder.Background = _islandBgBrush;
             SwitchPage(_activePage);
 
-            var workArea = SystemParameters.WorkArea;
-            Left = Math.Max(12, workArea.Right - Width - 22);
-            Top = 50;
+            Rect mon = GetCursorMonitorDipRect();
+            Left = Math.Round(Math.Max(mon.Left + 12, mon.Right - Width - 22));
+            Top = Math.Round(mon.Top + 50);
 
             _isClosing = false;
             _isVisibleState = true;
@@ -1531,6 +1581,21 @@ namespace NoctaliaPanel
             return 4;
         }
 
+        private static string RepoFile(string rel)
+        {
+            try
+            {
+                string f = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "noctalia", "repo-path.txt");
+                if (File.Exists(f))
+                {
+                    string root = File.ReadAllText(f).Trim().TrimStart('\uFEFF');
+                    if (Directory.Exists(root)) return System.IO.Path.Combine(root, rel);
+                }
+            }
+            catch { }
+            return "";
+        }
+
         private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
 
         private static bool ApplyWorkspaceCount(string komorebiPath, string whkdPath, int count)
@@ -1558,7 +1623,7 @@ namespace NoctaliaPanel
                 string updated = Regex.Replace(json, "\"workspaces\"\\s*:\\s*\\[[\\s\\S]*?\\]", sb.ToString(), RegexOptions.None);
                 File.WriteAllText(komorebiPath, updated, Utf8NoBom);
 
-                string repoKom = @"D:\.gemini\antigravity\scratch\niri-noctalia-win\komorebi\komorebi.json";
+                string repoKom = RepoFile("komorebi\\komorebi.json");
                 if (File.Exists(repoKom)) { try { File.WriteAllText(repoKom, updated, Utf8NoBom); } catch { } }
 
                 // Update win+1..N and win+ctrl+1..N in whkdrc (UTF-8 WITHOUT BOM so whkd parses .shell cmd cleanly!)
@@ -1588,15 +1653,18 @@ namespace NoctaliaPanel
                         cleaned.Add("win + ctrl + " + (i + 1) + "          : komorebic move-to-workspace " + i);
                     }
                     File.WriteAllLines(whkdPath, cleaned.ToArray(), Utf8NoBom);
-                    string repoWhkd = @"D:\.gemini\antigravity\scratch\niri-noctalia-win\komorebi\whkdrc";
+                    string repoWhkd = RepoFile("komorebi\\whkdrc");
                     if (File.Exists(repoWhkd)) { try { File.WriteAllLines(repoWhkd, cleaned.ToArray(), Utf8NoBom); } catch { } }
                 }
 
-                // Live-create workspaces on Komorebi (so YASB top bar pills update immediately!) + reload & restart WHKD
+                // Live-create workspaces on Komorebi for all monitors (so YASB top bar pills update on every monitor!)
                 try
                 {
-                    var pEnsure = Process.Start(new ProcessStartInfo("komorebic", "ensure-workspaces 0 " + count) { UseShellExecute = false, CreateNoWindow = true });
-                    if (pEnsure != null) pEnsure.WaitForExit(1000);
+                    for (int monIdx = 0; monIdx < 3; monIdx++)
+                    {
+                        var pEnsure = Process.Start(new ProcessStartInfo("komorebic", "ensure-workspaces " + monIdx + " " + count) { UseShellExecute = false, CreateNoWindow = true });
+                        if (pEnsure != null) pEnsure.WaitForExit(600);
+                    }
                     Process.Start(new ProcessStartInfo("komorebic", "reload-configuration") { UseShellExecute = false, CreateNoWindow = true });
                 }
                 catch { }
@@ -1674,7 +1742,7 @@ namespace NoctaliaPanel
                 }
                 for (int i = 0; i < lines.Count; i++) lines[i] = lines[i].TrimStart('\uFEFF');
                 File.WriteAllLines(whkdPath, lines.ToArray(), Utf8NoBom);
-                string repoWhkd = @"D:\.gemini\antigravity\scratch\niri-noctalia-win\komorebi\whkdrc";
+                string repoWhkd = RepoFile("komorebi\\whkdrc");
                 if (File.Exists(repoWhkd)) { try { File.WriteAllLines(repoWhkd, lines.ToArray(), Utf8NoBom); } catch { } }
                 RestartWhkd();
                 return true;

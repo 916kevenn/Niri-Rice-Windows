@@ -828,6 +828,55 @@ namespace NoctaliaCalendarIsland
             else ShowIsland();
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MONITORINFO
+        {
+            public int cbSize;
+            public RECT rcMonitor;
+            public RECT rcWork;
+            public uint dwFlags;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorPos(out POINT lpPoint);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
+
+        private Rect GetCursorMonitorDipRect()
+        {
+            try
+            {
+                POINT pt;
+                if (GetCursorPos(out pt))
+                {
+                    IntPtr hMon = MonitorFromPoint(pt, 2);
+                    MONITORINFO mi = new MONITORINFO();
+                    mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+                    if (hMon != IntPtr.Zero && GetMonitorInfo(hMon, ref mi))
+                    {
+                        double dpiX = 1.0, dpiY = 1.0;
+                        var src = PresentationSource.FromVisual(this);
+                        if (src != null && src.CompositionTarget != null)
+                        {
+                            dpiX = src.CompositionTarget.TransformToDevice.M11;
+                            dpiY = src.CompositionTarget.TransformToDevice.M22;
+                        }
+                        return new Rect(
+                            mi.rcMonitor.Left / dpiX,
+                            mi.rcMonitor.Top / dpiY,
+                            (mi.rcMonitor.Right - mi.rcMonitor.Left) / dpiX,
+                            (mi.rcMonitor.Bottom - mi.rcMonitor.Top) / dpiY);
+                    }
+                }
+            }
+            catch { }
+            return new Rect(0, 0, SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight);
+        }
+
         public void ShowIsland()
         {
             LoadNoctaliaTheme();
@@ -839,9 +888,9 @@ namespace NoctaliaCalendarIsland
             LoadNoteForSelectedDate();
             UpdateClockNow();
 
-            double screenW = SystemParameters.PrimaryScreenWidth;
-            this.Left = Math.Round((screenW - this.Width) / 2.0);
-            this.Top = 50;
+            Rect mon = GetCursorMonitorDipRect();
+            this.Left = Math.Round(mon.Left + (mon.Width - this.Width) / 2.0);
+            this.Top = Math.Round(mon.Top + 50.0);
 
             _isVisibleState = true;
             _lastShowUtc = DateTime.UtcNow;

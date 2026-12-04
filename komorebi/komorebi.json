@@ -1,119 +1,317 @@
 {
-  "$schema": "https://raw.githubusercontent.com/LGUG2Z/komorebi/v0.1.41/schema.json",
-  "window_hiding_behaviour": "Cloak",
-  "cross_monitor_move_behaviour": "Insert",
-  "default_workspace_padding": 12,
-  "default_container_padding": 10,
-  "border": true,
-  "border_width": 2,
-  "border_offset": -1,
-  "border_style": "Rounded",
-  "border_colours": {
-    "single": "#f3c3be",
-    "stack": "#9ad4d6",
-    "monocle": "#c4a7e7",
-    "unfocused": "#3a354d",
-    "floating": "#f3c3be"
-  },
-  "animation": {
-    "enabled": true,
-    "duration": 220,
-    "style": "EaseOutCubic",
-    "fps": 120
-  },
-  "stackbar": {
-    "height": 28,
-    "mode": "OnStack",
-    "tabs": {
-      "width": 240,
-      "focused_text": "#f3c3be",
-      "unfocused_text": "#9d96b0",
-      "background": "#181622"
-    }
-  },
-  "global_work_area_offset": {
-    "left": 0,
-    "top": 44,
-    "right": 0,
-    "bottom": 44
-  },
-  "ignore_rules": [
-    { "kind": "Exe", "id": "yasb.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "NoctaliaPanel.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "NiriWorkspaceAnimator.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "WallpaperSelector.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "NoctaliaLauncher.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "ExplorerStyler.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "DiscordVoiceWidget.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "MediaIsland.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "CalendarIsland.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "NoctaliaShot.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "spotifast.exe", "matching_strategy": "Equals" },
-    { "kind": "Class", "id": "#32770", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "ScreenClippingHost.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "SnippingTool.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "SearchHost.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "ShellExperienceHost.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "StartMenuExperienceHost.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "CredentialUIBroker.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "msiexec.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "NVIDIA Overlay.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "RTSS.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "MSIAfterburner.exe", "matching_strategy": "Equals" }
-  ],
-  "floating_applications": [
-    { "kind": "Path", "id": "steamapps", "matching_strategy": "Contains" },
-    { "kind": "Path", "id": "Epic Games", "matching_strategy": "Contains" },
-    { "kind": "Path", "id": "Riot Games", "matching_strategy": "Contains" },
-    { "kind": "Path", "id": "HoYoPlay", "matching_strategy": "Contains" },
-
-    { "kind": "Class", "id": "UnityWndClass", "matching_strategy": "Equals" },
-    { "kind": "Class", "id": "UnrealWindow", "matching_strategy": "Equals" },
-    { "kind": "Class", "id": "GLFW30", "matching_strategy": "Equals" },
-    { "kind": "Class", "id": "RiotWindowClass", "matching_strategy": "Equals" },
-    { "kind": "Class", "id": "WINDOWSCLIENT", "matching_strategy": "Equals" },
-
-    { "kind": "Exe", "id": "RobloxPlayerBeta.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "RiotClientUx.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "LeagueClientUx.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "GenshinImpact.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "StarRail.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "ZenlessZoneZero.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "EpicGamesLauncher.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "Battle.net.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "SystemSettings.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "Taskmgr.exe", "matching_strategy": "Equals" },
-    { "kind": "Exe", "id": "CalculatorApp.exe", "matching_strategy": "Equals" },
-    { "kind": "Title", "id": "Picture-in-Picture", "matching_strategy": "Contains" }
-  ],
-  "monitors": [
-    {
-      "workspaces": [
-        {
-          "name": "1",
-          "layout": "Columns"
-        },
-        {
-          "name": "2",
-          "layout": "Columns"
-        },
-        {
-          "name": "3",
-          "layout": "BSP"
-        },
-        {
-          "name": "4",
-          "layout": "UltrawideVerticalStack"
-        },
-        {
-          "name": "5",
-          "layout": "Columns"
-        },
-        {
-          "name": "6",
-          "layout": "Columns"
-        }
-      ]
-    }
-  ]
+    "$schema":  "https://raw.githubusercontent.com/LGUG2Z/komorebi/v0.1.41/schema.json",
+    "window_hiding_behaviour":  "Cloak",
+    "cross_monitor_move_behaviour":  "Insert",
+    "default_workspace_padding":  12,
+    "default_container_padding":  10,
+    "border":  true,
+    "border_width":  2,
+    "border_offset":  -1,
+    "border_style":  "Rounded",
+    "border_colours":  {
+                           "single":  "#f3c3be",
+                           "stack":  "#9ad4d6",
+                           "monocle":  "#c4a7e7",
+                           "unfocused":  "#3a354d",
+                           "floating":  "#f3c3be"
+                       },
+    "animation":  {
+                      "enabled":  true,
+                      "duration":  220,
+                      "style":  "EaseOutCubic",
+                      "fps":  120
+                  },
+    "stackbar":  {
+                     "height":  28,
+                     "mode":  "OnStack",
+                     "tabs":  {
+                                  "width":  240,
+                                  "focused_text":  "#f3c3be",
+                                  "unfocused_text":  "#9d96b0",
+                                  "background":  "#181622"
+                              }
+                 },
+    "global_work_area_offset":  {
+                                    "left":  0,
+                                    "top":  44,
+                                    "right":  0,
+                                    "bottom":  44
+                                },
+    "ignore_rules":  [
+                         {
+                             "kind":  "Exe",
+                             "id":  "yasb.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "NoctaliaPanel.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "NiriWorkspaceAnimator.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "WallpaperSelector.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "NoctaliaLauncher.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "ExplorerStyler.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "DiscordVoiceWidget.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "MediaIsland.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "CalendarIsland.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "NoctaliaShot.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "spotifast.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Class",
+                             "id":  "#32770",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "ScreenClippingHost.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "SnippingTool.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "SearchHost.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "ShellExperienceHost.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "StartMenuExperienceHost.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "CredentialUIBroker.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "msiexec.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "NVIDIA Overlay.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "RTSS.exe",
+                             "matching_strategy":  "Equals"
+                         },
+                         {
+                             "kind":  "Exe",
+                             "id":  "MSIAfterburner.exe",
+                             "matching_strategy":  "Equals"
+                         }
+                     ],
+    "floating_applications":  [
+                                  {
+                                      "kind":  "Path",
+                                      "id":  "steamapps",
+                                      "matching_strategy":  "Contains"
+                                  },
+                                  {
+                                      "kind":  "Path",
+                                      "id":  "Epic Games",
+                                      "matching_strategy":  "Contains"
+                                  },
+                                  {
+                                      "kind":  "Path",
+                                      "id":  "Riot Games",
+                                      "matching_strategy":  "Contains"
+                                  },
+                                  {
+                                      "kind":  "Path",
+                                      "id":  "HoYoPlay",
+                                      "matching_strategy":  "Contains"
+                                  },
+                                  {
+                                      "kind":  "Class",
+                                      "id":  "UnityWndClass",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Class",
+                                      "id":  "UnrealWindow",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Class",
+                                      "id":  "GLFW30",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Class",
+                                      "id":  "RiotWindowClass",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Class",
+                                      "id":  "WINDOWSCLIENT",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Exe",
+                                      "id":  "RobloxPlayerBeta.exe",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Exe",
+                                      "id":  "RiotClientUx.exe",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Exe",
+                                      "id":  "LeagueClientUx.exe",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Exe",
+                                      "id":  "GenshinImpact.exe",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Exe",
+                                      "id":  "StarRail.exe",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Exe",
+                                      "id":  "ZenlessZoneZero.exe",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Exe",
+                                      "id":  "EpicGamesLauncher.exe",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Exe",
+                                      "id":  "Battle.net.exe",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Exe",
+                                      "id":  "SystemSettings.exe",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Exe",
+                                      "id":  "Taskmgr.exe",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Exe",
+                                      "id":  "CalculatorApp.exe",
+                                      "matching_strategy":  "Equals"
+                                  },
+                                  {
+                                      "kind":  "Title",
+                                      "id":  "Picture-in-Picture",
+                                      "matching_strategy":  "Contains"
+                                  }
+                              ],
+    "monitors":  [
+                     {
+                         "workspaces":  [
+                                            {
+                                                "name":  "1",
+                                                "layout":  "Columns"
+                                            },
+                                            {
+                                                "name":  "2",
+                                                "layout":  "Columns"
+                                            },
+                                            {
+                                                "name":  "3",
+                                                "layout":  "BSP"
+                                            },
+                                            {
+                                                "name":  "4",
+                                                "layout":  "UltrawideVerticalStack"
+                                            },
+                                            {
+                                                "name":  "5",
+                                                "layout":  "Columns"
+                                            },
+                                            {
+                                                "name":  "6",
+                                                "layout":  "Columns"
+                                            }
+                                        ]
+                     },
+                     {
+                         "workspaces":  [
+                                            {
+                                                "name":  "1",
+                                                "layout":  "Columns"
+                                            },
+                                            {
+                                                "name":  "2",
+                                                "layout":  "Columns"
+                                            },
+                                            {
+                                                "name":  "3",
+                                                "layout":  "BSP"
+                                            },
+                                            {
+                                                "name":  "4",
+                                                "layout":  "UltrawideVerticalStack"
+                                            },
+                                            {
+                                                "name":  "5",
+                                                "layout":  "Columns"
+                                            },
+                                            {
+                                                "name":  "6",
+                                                "layout":  "Columns"
+                                            }
+                                        ]
+                     }
+                 ]
 }
